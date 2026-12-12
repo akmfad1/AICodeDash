@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""AI Code Dash Telegram bot: dashboard reports, start/continue Claude Code runs, approve tools.
+"""AI Code Dash Telegram bot: dashboard reports, start/continue Claude Code, Codex and Antigravity runs, approve tools.
 
     python bot.py            (settings in bot.json next to this file; see bot.example.json)
 
 Only the private chat named by chat_id in bot.json is served. Runs use `claude -p` with the stream-json SDK protocol,
-so every permission prompt of a run arrives here and is answered with Telegram buttons.
+`codex app-server` and `agy acp`, so every permission prompt of a run arrives here and is answered with Telegram buttons.
 Stdlib only; reuses the dashboard's parsing from server.py.
 """
 import atexit
@@ -26,6 +26,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import parse_qsl
 
+import providers
 import server as dash
 
 CFG = dash.read_json(dash.HERE / "bot.json")
@@ -36,6 +37,8 @@ IDLE_CLOSE = 30 * 60      # close a finished run's process after this long witho
 ASK_TIMEOUT = 15 * 60     # unanswered permission prompts are denied after this long (hook: left to the app)
 AWAY_AFTER = float(CFG.get("away_minutes", 3)) * 60   # hooks use Telegram only after this long without keyboard/mouse
 DENY = {"behavior": "deny", "message": "The user denied this from Telegram."}
+TOOLS = {"claude": "Claude", "codex": "Codex", "antigravity": "Antigravity"}
+MARKS = {"claude": "🟧", "codex": "⬛", "antigravity": "🟦"}
 NO_CLAUDE = 'Claude Code پیدا نشد؛ مسیر کامل آن را در کلید "claude" فایل bot.json بنویسید.'
 # Dashboard as a Telegram mini app: frpc (next to this file) tunnels it to https://<name>.<domain>/ on an frps server
 TUNNEL = CFG.get("tunnel") or {}
@@ -46,13 +49,13 @@ FA = str.maketrans("0123456789.", "۰۱۲۳۴۵۶۷۸۹٫")
 WEEKDAYS = ["دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه", "شنبه", "یکشنبه"]
 LIMIT_NAMES = {"session": "۵ ساعته", "weekly_all": "هفتگی", "weekly_opus": "هفتگی Opus", "weekly_sonnet": "هفتگی Sonnet"}
 
-state = {"run": None, "sessions": [], "projects": [], "own": set(),  # own: sessions the bot ran
+state = {"runs": {}, "sessions": [], "projects": [], "own": set(),  # runs: tool -> Run; own: sessions the bot ran
          "alerts": dash.read_local().get("alerts", True),   # unprompted reports (on while away)
-         "target": None,   # ("new", cwd) or ("sid", session id): where the next plain message goes
+         "target": None,   # ("new", cwd, tool) or ("sid", session id): where the next plain message goes
          "draft": None,    # a task typed before a project was chosen
          "held": None,     # (session id, text) waiting for "run it separately" on a session open idle in the app
          "last": None}     # the bot's last session, continued by a plain message when nothing else is open
-msg_session = {}          # telegram message_id -> Claude session id (reply to continue it)
+msg_session = {}          # telegram message_id -> session id (reply to continue it)
 pending = {}              # key -> open permission prompt
 inbox = {}                # app session id -> Telegram messages its Stop hook hands over
 inbox_cv = threading.Condition()
@@ -197,7 +200,7 @@ def describe(tool, inp):
     return json.dumps(inp, ensure_ascii=False)[:800]
 
 
-# ---------------------------------------------------------------- claude runs
+# ---------------------------------------------------------------- runs
 
 def find_claude():
     """The "claude" key of bot.json, else the newest claude.exe of the native installer and the desktop app,
@@ -213,36 +216,32 @@ def find_claude():
 
 
 class Run:
-    """One `claude -p` process kept open for follow-up messages."""
+    """One agent process kept open for follow-up messages. The Telegram side is here; a subclass per tool speaks its
+    protocol: args(), hello(), on(message), say(), decide() and interrupt()."""
+    src = None
 
     def __init__(self, cwd, prompt, resume=None):
-        args = [find_claude(), "-p", "--input-format", "stream-json", "--output-format", "stream-json",
-                "--verbose", "--permission-prompt-tool", "stdio"]
-        args += ["--resume", resume] if resume else []
-        args += ["--model", CFG["model"]] if CFG.get("model") else []
-        self.proc = subprocess.Popen(args, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        self.proc = subprocess.Popen(self.args(resume), cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
                                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        self.cwd, self.sid, self.busy, self.last, self.announced = cwd, resume, True, time.time(), False
-        self.started, self.ntools, self.last_tool = time.time(), 0, ""
-        self.tools, self.err, self.lock = [], deque(maxlen=10), threading.Lock()
-        self.write({"type": "control_request", "request_id": "init", "request": {"subtype": "initialize", "hooks": None}})
-        self.say(prompt)
+        self.cwd, self.sid, self.announced, self.stopped = cwd, resume, False, False
+        self.last_tool, self.tools, self.err, self.lock = "", [], deque(maxlen=10), threading.Lock()
+        self.begin()
+        self.hello(prompt)
         threading.Thread(target=self.read, daemon=True).start()
         threading.Thread(target=lambda: self.err.extend(self.proc.stderr), daemon=True).start()
 
+    def begin(self):
+        self.busy, self.last, self.started, self.ntools = True, time.time(), time.time(), 0
+
     def write(self, obj):
         try:
-            self.proc.stdin.write(json.dumps(obj, ensure_ascii=False) + "\n")
-            self.proc.stdin.flush()
+            with self.lock:
+                self.proc.stdin.write(json.dumps(obj, ensure_ascii=False) + "\n")
+                self.proc.stdin.flush()
             return True
         except (OSError, ValueError):
             return False
-
-    def say(self, text):
-        self.busy, self.last, self.started, self.ntools = True, time.time(), time.time(), 0
-        return self.write({"type": "user", "message": {"role": "user", "content": text},
-                           "parent_tool_use_id": None, "session_id": self.sid or "default"})
 
     def close(self):
         try:
@@ -250,15 +249,57 @@ class Run:
         except OSError:
             pass
 
+    def interrupt(self):
+        """Ask the tool to end the turn; False = it has no such request, kill it right away."""
+        return False
+
     def stop(self):
-        self.proc.kill()
+        self.stopped, self.busy = True, False
+        self.forget()
+        if self.interrupt():   # gives it a moment to end the command it is running
+            threading.Timer(3, self.proc.kill).start()
+        else:
+            self.proc.kill()
+
+    def forget(self):
+        if state["runs"].get(self.src) is self:
+            del state["runs"][self.src]
+
+    def send(self, text):
+        """With several runs at work, each message says which one it is from."""
+        head = f"{MARKS[self.src]} {TOOLS[self.src]} · {proj(self.cwd)}\n" if len(live_runs()) > 1 else ""
+        send(head + text, self.sid)
+
+    def announce(self, sid):
+        verb = "↪️ ادامه" if self.sid == sid else "▶️ شروع"
+        self.sid, state["last"], self.announced = sid, sid, True
+        state["own"].add(sid)
+        send(f"{verb} {TOOLS[self.src]} در {self.cwd}\nنشست {sid[:8]}", sid)
+
+    def tool(self, name, label):
+        self.ntools += 1
+        self.last_tool = f"{name} {short(label, 110)}"
+        with self.lock:
+            self.tools.append("⚙ " + self.last_tool)
+
+    def text(self, text):
+        if text.strip():
+            self.flush()
+            self.send(text.strip())
+
+    def done(self, ok, info):
+        self.flush()
+        self.busy, self.last = False, time.time()
+        if not self.stopped:
+            self.send(f"{'✅ تمام شد' if ok else '❌ با خطا تمام شد'} · {info} · نشست {str(self.sid)[:8]}\n"
+                      "برای ادامه همین‌جا بنویسید یا به پیام‌های این نشست پاسخ دهید.")
 
     def flush(self):
         with self.lock:
             lines, self.tools = self.tools, []
         if lines:
             more = f"\n… و {fa(len(lines) - 15)} مورد دیگر" if len(lines) > 15 else ""
-            send("\n".join(lines[-15:]) + more, self.sid)
+            self.send("\n".join(lines[-15:]) + more)
 
     def read(self):
         for line in self.proc.stdout:
@@ -266,46 +307,285 @@ class Run:
                 d = json.loads(line)
             except ValueError:
                 continue
-            t, sub = d.get("type"), d.get("parent_tool_use_id")
-            if t == "system" and d.get("subtype") == "init" and (not self.announced or self.sid != d.get("session_id")):
-                verb = "↪️ ادامه" if self.sid == d.get("session_id") else "▶️ شروع"
-                self.sid = state["last"] = d.get("session_id")
-                self.announced = True
-                state["own"].add(self.sid)
-                send(f"{verb} در {self.cwd}\nنشست {self.sid[:8]}", self.sid)
-            elif t == "assistant" and not sub:
-                for c in d["message"].get("content") or []:
-                    if c.get("type") == "tool_use":
-                        self.ntools += 1
-                        self.last_tool = f"{c.get('name')} {short(dash.tool_label(c.get('name'), c.get('input')), 110)}"
-                        with self.lock:
-                            self.tools.append("⚙ " + self.last_tool)
-                    elif c.get("type") == "text" and c.get("text", "").strip():
-                        self.flush()
-                        send(c["text"], self.sid)
-            elif t == "control_request" and d["request"].get("subtype") == "can_use_tool":
-                self.flush()
-                ask(self, d["request_id"], d["request"])
-            elif t == "result":
-                self.flush()
-                self.busy, self.last = False, time.time()
-                ok = d.get("subtype") == "success" and not d.get("is_error")
-                send(f"{'✅ تمام شد' if ok else '❌ با خطا تمام شد'} · {fa(d.get('num_turns') or 0)} نوبت · "
-                     f"{usd(d.get('total_cost_usd') or 0)} · نشست {str(self.sid)[:8]}\n"
-                     "برای ادامه همین‌جا بنویسید یا به پیام‌های این نشست پاسخ دهید.", self.sid)
+            try:
+                self.on(d)
+            except Exception as e:   # one message in an unknown shape must not end the run
+                log(f"{self.src}: {e!r} {line[:300]}")
         self.proc.wait()
         self.flush()
         if self.busy:
-            send("⏹ اجرای Claude بسته شد." + ("\n" + "".join(self.err)[-800:] if self.err else ""), self.sid)
+            self.send(f"⏹ اجرای {TOOLS[self.src]} بسته شد." + ("\n" + "".join(self.err)[-800:] if self.err else ""))
         for k in [k for k, p in pending.items() if p["run"] is self]:
             pending.pop(k, None)
-        if state["run"] is self:
-            state["run"] = None
+        self.forget()
+
+
+class ClaudeRun(Run):
+    """`claude -p` with the stream-json SDK protocol."""
+    src = "claude"
+
+    def args(self, resume):
+        return ([find_claude(), "-p", "--input-format", "stream-json", "--output-format", "stream-json",
+                 "--verbose", "--permission-prompt-tool", "stdio"]
+                + (["--resume", resume] if resume else []) + (["--model", CFG["model"]] if CFG.get("model") else []))
+
+    def hello(self, prompt):
+        self.write({"type": "control_request", "request_id": "init", "request": {"subtype": "initialize", "hooks": None}})
+        self.say(prompt)
+
+    def say(self, text):
+        self.begin()
+        return self.write({"type": "user", "message": {"role": "user", "content": text},
+                           "parent_tool_use_id": None, "session_id": self.sid or "default"})
+
+    def decide(self, req, resp):
+        self.write({"type": "control_response", "response": {"subtype": "success", "request_id": req, "response": resp}})
+
+    def on(self, d):
+        t, sub = d.get("type"), d.get("parent_tool_use_id")
+        if t == "system" and d.get("subtype") == "init" and (not self.announced or self.sid != d.get("session_id")):
+            self.announce(d.get("session_id"))
+        elif t == "assistant" and not sub:
+            for c in d["message"].get("content") or []:
+                if c.get("type") == "tool_use":
+                    self.tool(c.get("name"), dash.tool_label(c.get("name"), c.get("input")))
+                elif c.get("type") == "text":
+                    self.text(c.get("text", ""))
+        elif t == "control_request" and d["request"].get("subtype") == "can_use_tool":
+            self.flush()
+            ask(self, d["request_id"], d["request"])
+        elif t == "result":
+            self.done(d.get("subtype") == "success" and not d.get("is_error"),
+                      f"{fa(d.get('num_turns') or 0)} نوبت · {usd(d.get('total_cost_usd') or 0)}")
+
+
+class RpcRun(Run):
+    """Codex and Antigravity: JSON-RPC over stdio, one message per line. A subclass gives CLIENT (the initialize
+    parameters), prompt(text), result(method, result), event(method, params), asked(method, id, params), verdict()."""
+
+    def hello(self, prompt):
+        self.ids, self.calls, self.asks = itertools.count(1), {}, {}   # calls: our requests, asks: the agent's
+        self.ready, self.queue = False, [prompt]   # queue: messages sent before the session is open
+        self.call("initialize", **self.CLIENT)
+
+    def call(self, method, **params):
+        i = next(self.ids)
+        self.calls[i] = method
+        return self.write({"jsonrpc": "2.0", "id": i, "method": method, "params": params})
+
+    def say(self, text):
+        if not self.busy:   # else it joins the turn that is running
+            self.begin()
+        with self.lock:
+            if not self.ready:
+                return self.queue.append(text)
+        self.prompt(text)
+
+    def opened(self, sid):
+        self.announce(sid)
+        with self.lock:
+            self.ready = True
+        self.prompt("\n\n".join(self.queue))
+
+    def on(self, d):
+        m, params = d.get("method"), d.get("params") or {}
+        if m and "id" in d:
+            self.flush()
+            self.asks[d["id"]] = m, params
+            if not self.asked(m, d["id"], params):
+                del self.asks[d["id"]]
+                self.write({"jsonrpc": "2.0", "id": d["id"], "error": {"code": -32601, "message": "not supported"}})
+        elif m:
+            self.event(m, params)
+        elif "error" in d:
+            self.failed(self.calls.pop(d.get("id"), None), str(d["error"].get("message")))
+        else:
+            self.result(self.calls.pop(d.get("id"), None), d.get("result") or {})
+
+    def failed(self, method, why):
+        if "active writer" in why:   # Codex lets only one program write a session
+            why = "این نشست در برنامه Codex (یا VS Code) باز است؛ تا آن‌جا بسته نشود از ربات ادامه نمی‌یابد."
+        if self.ready:
+            return self.done(False, short(why, 500))
+        self.busy = False
+        send(f"❌ {TOOLS[self.src]} شروع نشد: {why}\nپیام شما:\n" + "\n\n".join(self.queue))
+        self.close()
+
+    def decide(self, req, resp):
+        m, params = self.asks.pop(req)
+        self.write({"jsonrpc": "2.0", "id": req, "result": self.verdict(m, params, resp, resp["behavior"] == "allow")})
+
+    def finished(self, ok, why=None):
+        self.done(ok, short(why, 500) if why else f"{fa(self.ntools)} ابزار · {dur(time.time() - self.started)}")
+
+
+class CodexRun(RpcRun):
+    """`codex app-server`; approvals and the sandbox follow the user's own Codex settings."""
+    src = "codex"
+    CLIENT = {"clientInfo": {"name": "aicodedash", "title": "AI Code Dash", "version": "1"}}
+    turn = None
+
+    def args(self, resume):
+        return [providers.cli("codex"), "app-server"]
+
+    def prompt(self, text):   # during a turn this adds to it
+        self.call("turn/start", threadId=self.sid, input=[{"type": "text", "text": text, "text_elements": []}])
+
+    def interrupt(self):
+        return self.turn and self.call("turn/interrupt", threadId=self.sid, turnId=self.turn)
+
+    def result(self, method, r):
+        if method == "initialize":
+            self.write({"jsonrpc": "2.0", "method": "initialized", "params": {}})
+            self.call("thread/resume", threadId=self.sid, excludeTurns=True) if self.sid else self.call("thread/start", cwd=self.cwd)
+        elif method in ("thread/start", "thread/resume"):
+            self.opened(r["thread"]["id"])
+        elif method == "turn/start":
+            self.turn = r["turn"]["id"]
+
+    def event(self, method, p):
+        if p.get("threadId") != self.sid:   # a subagent's thread
+            return
+        item = p.get("item") or {}
+        kind = item.get("type")
+        if method == "item/started" and kind == "commandExecution":
+            self.tool("Command", " ; ".join(a.get("command") or "" for a in item.get("commandActions") or []) or item["command"])
+        elif method == "item/started" and kind == "fileChange":
+            self.changes = item.get("changes") or []   # its approval request does not repeat them
+            self.tool("FileChange", ", ".join(c["path"] for c in self.changes))
+        elif method == "item/started" and kind == "mcpToolCall":
+            self.tool("MCP", f"{item.get('server')}/{item.get('tool')}")
+        elif method == "item/completed" and kind == "webSearch":   # its query is known only at the end
+            self.tool("WebSearch", item.get("query"))
+        elif method == "item/completed" and kind == "agentMessage":
+            self.text(item.get("text") or "")
+        elif method == "turn/completed":
+            t, self.turn = p["turn"], None
+            self.finished(t["status"] == "completed", (t.get("error") or {}).get("message"))
+
+    def asked(self, method, i, p):
+        kind, why = method.split("/", 1)[-1], p.get("reason")
+        if kind == "tool/requestUserInput":
+            return ask(self, i, {"tool_name": "AskUserQuestion", "input": {"questions": p["questions"]}})
+        if kind == "commandExecution/requestApproval":
+            name, body = "اجرای دستور", p.get("command") or json.dumps(p.get("networkApprovalContext"))
+        elif kind == "fileChange/requestApproval":
+            name, body = "تغییر فایل", "\n\n".join(f"{c['path']}\n{c.get('diff', '')[:500]}" for c in getattr(self, "changes", []))
+        elif kind == "permissions/requestApproval":
+            name, body = "دسترسی بیشتر", json.dumps(p["permissions"], ensure_ascii=False)
+        elif kind == "elicitation/request" and not p.get("requestedSchema", {"properties": 1}).get("properties"):   # yes / no
+            name, body = f"MCP {p.get('serverName')}", p.get("message")
+        else:
+            return False
+        # a truthy permission_suggestions adds the "always in this session" button
+        keep = "acceptForSession" in (p.get("availableDecisions") or []) or kind[:4] in ("file", "perm")
+        return ask(self, i, {"tool_name": name, "text": "\n".join(filter(None, (why, body)))[:1500],
+                             "permission_suggestions": [{}] if keep else None})
+
+    def verdict(self, method, p, resp, ok):
+        kind, keep = method.split("/", 1)[-1], "updatedPermissions" in resp
+        if kind == "tool/requestUserInput":
+            got = resp.get("updatedInput", {}).get("answers", {})
+            return {"answers": {q["id"]: {"answers": [got[q["question"]]]} for q in p["questions"] if q["question"] in got}}
+        if kind == "elicitation/request":
+            return {"action": "accept" if ok else "decline", "content": {} if ok else None, "_meta": None}
+        if kind == "permissions/requestApproval":
+            return {"permissions": {k: v for k, v in p["permissions"].items() if v} if ok else {}, "scope": "session" if keep else "turn"}
+        return {"decision": "acceptForSession" if keep else "accept" if ok else "decline"}
+
+
+class AntigravityRun(RpcRun):
+    """`agy acp` (Agent Client Protocol). Questions of the agent arrive as plain text, answered with the next message."""
+    src = "antigravity"
+    CLIENT = {"protocolVersion": 1, "clientCapabilities": {}}
+    buf, mid, prompts = "", None, 0   # the answer so far, its message id; prompts not answered yet
+
+    def args(self, resume):
+        # the app, the IDE and the CLI each keep their own conversations
+        where = (find(resume)[1] or {}).get("entry") or "antigravity-cli"
+        return [providers.cli("agy"), "acp", "--app-data-dir", where]
+
+    def prompt(self, text):   # during a turn this steers it
+        self.prompts += 1
+        self.call("session/prompt", sessionId=self.sid, prompt=[{"type": "text", "text": text}])
+
+    def interrupt(self):
+        return self.ready and self.write({"jsonrpc": "2.0", "method": "session/cancel", "params": {"sessionId": self.sid}})
+
+    def result(self, method, r):
+        if method == "initialize":
+            where = {"cwd": self.cwd, "mcpServers": []}
+            self.call("session/resume", sessionId=self.sid, **where) if self.sid else self.call("session/new", **where)
+        elif method in ("session/new", "session/resume"):
+            self.opened(r.get("sessionId") or self.sid)
+        elif method == "session/prompt":
+            self.say_buf()
+            self.prompts -= 1
+            if not self.prompts:
+                why = r.get("stopReason")
+                self.finished(why == "end_turn", None if why == "end_turn" else why)
+
+    def failed(self, method, why):
+        self.say_buf()
+        self.prompts = 0
+        super().failed(method, why)
+
+    def say_buf(self):
+        text, self.buf = self.buf, ""
+        self.text(text)
+
+    def event(self, method, p):
+        u = p.get("update") or {}
+        kind = u.get("sessionUpdate")
+        if kind == "agent_message_chunk":
+            if u.get("messageId") != self.mid:
+                self.say_buf()
+                self.mid = u.get("messageId")
+            self.buf += (u.get("content") or {}).get("text") or ""
+        elif kind == "tool_call":
+            self.say_buf()
+            self.tool(u.get("name") or u.get("kind"), u.get("title"))
+
+    def asked(self, method, i, p):
+        if method != "session/request_permission":
+            return False
+        self.say_buf()
+        c = p["toolCall"]
+        raw = "" if c.get("name") == "run_command" else json.dumps(c.get("rawInput"), ensure_ascii=False)[:800]
+        return ask(self, i, {"tool_name": c.get("name") or c.get("kind"), "text": f"{c.get('title') or ''}\n{raw}".strip()})
+
+    def verdict(self, method, p, resp, ok):
+        opt = next((o["optionId"] for o in p["options"] if o["kind"] == ("allow_once" if ok else "reject_once")), None)
+        return {"outcome": {"outcome": "selected", "optionId": opt} if opt else {"outcome": "cancelled"}}
+
+
+RUNS = {r.src: r for r in (ClaudeRun, CodexRun, AntigravityRun)}
+
+
+def agents():
+    """The tools this PC can run."""
+    return ["claude"] + [src for src, exe in (("codex", "codex"), ("antigravity", "agy")) if shutil.which(exe)]
+
+
+def alive(run):
+    return bool(run) and run.proc.poll() is None
+
+
+def live_runs():
+    """The bot's open runs, the one used last first."""
+    return sorted((r for r in list(state["runs"].values()) if alive(r)), key=lambda r: -r.last)
+
+
+def find(sid):
+    """(tool, session) of a session id, or (None, None)."""
+    return next(((src, ix.sessions[sid]) for src, ix in dash.SOURCES.items() if sid in ix.sessions), (None, None))
 
 
 def ask(run, request_id, r, sid=None, head=""):
     """Show a permission prompt or AskUserQuestion in Telegram: from a bot run, or (run=None) from the hook."""
     key = str(next(keys))
+    if run and not head and (run.src != "claude" or len(live_runs()) > 1):
+        head = f" · {TOOLS[run.src]} · {proj(run.cwd)}"
     name, inp, sid = r.get("display_name") or r.get("tool_name"), r.get("input") or {}, sid or run.sid
     p = pending[key] = {"run": run, "req": request_id, "input": inp, "sugg": r.get("permission_suggestions"),
                         "msgs": {}, "t": time.time(), "done": threading.Event(), "out": None, "key": key, "sid": sid}
@@ -319,7 +599,7 @@ def ask(run, request_id, r, sid=None, head=""):
                     + "یا جواب خود را بنویسید.")
             p["msgs"][i] = (send(text, sid, reply_markup=question_kb(key, i)), text)
         return p
-    text = f"🔐 اجازه برای {name}{head}\n{describe(r.get('tool_name'), inp)}"
+    text = f"🔐 اجازه برای {name}{head}\n{r.get('text') or describe(r.get('tool_name'), inp)}"
     row = [{"text": "✅ اجازه", "callback_data": f"p:{key}:a"}, {"text": "❌ رد", "callback_data": f"p:{key}:d"}]
     if r.get("permission_suggestions"):
         row.insert(1, {"text": "✅ همیشه در این نشست", "callback_data": f"p:{key}:s"})
@@ -340,8 +620,7 @@ def question_kb(key, i):
 def respond(p, resp):
     """Send the decision to the bot run, or hand it to the waiting hook request (None = no decision)."""
     if p["run"]:
-        p["run"].write({"type": "control_response",
-                        "response": {"subtype": "success", "request_id": p["req"], "response": resp or DENY}})
+        p["run"].decide(p["req"], resp or DENY)
     else:
         p["out"] = resp and {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": resp}}
     p["done"].set()
@@ -478,32 +757,33 @@ def stop_hook(d):
             "reason": "The user sent this from Telegram; treat it as their next message:\n\n" + "\n\n".join(texts)}
 
 
-def start(cwd, prompt, resume=None):
-    old = state["run"]
+def start(src, cwd, prompt, resume=None):
+    old = state["runs"].get(src)
     if old and old.busy:
-        return send("یک اجرا هنوز در جریان است؛ اول /stop یا صبر کنید تا تمام شود.")
+        return send(f"یک اجرای {TOOLS[src]} هنوز در جریان است؛ اول /stop یا صبر کنید تا تمام شود.")
     if old:
         old.close()
-    if not Path(cwd).is_dir():
-        return send(f"پوشه پیدا نشد: {cwd}")
+    if not cwd or not Path(cwd).is_dir():
+        return send(f"پوشه پیدا نشد: {cwd or 'این نشست پوشه ندارد'}")
     try:
-        state["run"] = Run(cwd, prompt, resume)
-    except FileNotFoundError:
-        send(NO_CLAUDE)
+        state["runs"][src] = RUNS[src](cwd, prompt, resume)
+    except OSError as e:
+        send(NO_CLAUDE if src == "claude" else f"❌ {e}")
 
 
 # ---------------------------------------------------------------- commands
 
 def cmd_help(_=""):
     send("کار با نشست‌ها:\n"
-         "• کار تازه: دستور را بنویسید و پروژه را انتخاب کنید (یا اول 📁 پروژه‌ها).\n"
+         "• کار تازه: دستور را بنویسید، پروژه و ابزار (Claude، Codex، Antigravity) را انتخاب کنید (یا اول 📁 پروژه‌ها).\n"
+         "• هر ابزار یک اجرای جدا دارد و هم‌زمان کار می‌کنند؛ برای پیام دادن به هر کدام، به پیام همان نشست پاسخ دهید.\n"
          "• ادامه: 💬 نشست‌ها، یک نشست را بزنید و پیامتان را بنویسید؛ یا به هر پیام آن نشست پاسخ دهید.\n"
-         "• پیام ساده به اجرای باز، یا اگر بسته است به آخرین نشست ربات می‌رود.\n"
+         "• پیام ساده به آخرین اجرای باز، یا اگر بسته است به آخرین نشست ربات می‌رود.\n"
          "• 📊 وضعیت: کار فعلی، اجازه‌های منتظر و نشست‌های فعال دیگر.\n"
          "• 🔔 گزارش: محدودیت‌ها و ریست؛ و وقتی چند دقیقه با سیستم کار نکنید، اجازه‌ها، پرسش‌ها و پایان کار نشست‌های"
          " برنامه Claude هم این‌جا می‌آید. از آیکون کنار ساعت هم روشن و خاموش می‌شود.\n\n"
          "دستورها: /dash /status /sessions /projects /usage /today /stop /alerts\n"
-         "/new <شماره پروژه یا مسیر> <دستور> · /continue <شماره یا شناسه نشست> <پیام>", reply_markup=MAIN_KB)
+         "/new <شماره پروژه یا مسیر> [codex یا antigravity] <دستور> · /continue <شماره یا شناسه نشست> <پیام>", reply_markup=MAIN_KB)
 
 
 def cmd_usage(_=""):
@@ -520,34 +800,59 @@ def cmd_usage(_=""):
                  f" · زیرعامل {fa(s['sub'] * 100)}٪")
     if s.get("top"):
         lines.append(f"پرمصرف‌ترین نشست: {short(s['top']['title'], 50)} ({fa(s['top']['share'] * 100)}٪)")
+    for src in used()[1:]:
+        v = dash.cli_limits(src)
+        lines.append(f"\n{MARKS[src]} {TOOLS[src]}" + (f" ({ago(v['at'])})" if v.get("at") else ""))
+        why = v.get("error") or v.get("stale")
+        lines += [f"⚠️ {why}"] if why else []
+        lines += [f"{window_name(w)}: {fa(w['pct'])}٪  {bar(w['pct'])}\n   ریست {when(w['resetsAt'])}"
+                  for w in v["windows"] if w["pct"] is not None]
     send("\n".join(lines))
 
 
+def used():
+    """The tools with sessions on this PC, Claude first."""
+    return ["claude"] + [k for k in dash.SOURCES if k != "claude" and dash.SOURCES[k].sessions]
+
+
+def mark(src):
+    """The tool's colour in lists; nothing while only Claude Code is used here."""
+    return MARKS[src] + " " if len(used()) > 1 else ""
+
+
+def legend():
+    return "\n" + " · ".join(f"{MARKS[k]} {TOOLS[k]}" for k in used()) if len(used()) > 1 else ""
+
+
 def cmd_today(_=""):
-    o = dash.overview(dash.window({"days": "30"}))
-    send("\n".join(f"{n}: {usd(x['cost'])} · {tok(x['total'])} توکن · {fa(x['calls'])} فراخوانی"
-                   for n, x in (("امروز", o["today"]), ("۷ روز", o["week"]), ("۳۰ روز", o["month"]))))
+    lines = []
+    for src in used():
+        o = dash.overview(dash.window({"days": "30"}), src)
+        lines += [f"\n{MARKS[src]} {TOOLS[src]}"] if len(used()) > 1 else []
+        lines += [f"{n}: {usd(x['cost'])} · {tok(x['total'])} توکن · {fa(x['calls'])} فراخوانی"
+                  for n, x in (("امروز", o["today"]), ("۷ روز", o["week"]), ("۳۰ روز", o["month"]))]
+    send("\n".join(lines).strip())
 
 
 def cmd_sessions(_=""):
-    rows = dash.sessions(None, None, 10)["rows"]
+    rows = dash.sessions(None, None, 10, ix=dash.ALL)["rows"]
     state["sessions"] = [s["id"] for s in rows]
     if not rows:
         return send("نشستی نیست")
     opened = dash.open_sessions()
-    send("نشست‌های اخیر (🟢 در کار، ⚪ باز و بی‌کار در برنامه Claude)؛ یکی را بزنید تا وضعیتش را ببینید و ادامه دهید:",
-         **kb([[(f"{fa(i)}. {icon(s['id'], opened.get(s['id']))} {short(title(s['id'], opened), 38)} · {proj(s['projectName'])}"
+    send("نشست‌های اخیر (🟢 در کار، ⚪ باز و بی‌کار در برنامه Claude)؛ یکی را بزنید تا وضعیتش را ببینید و ادامه دهید:" + legend(),
+         **kb([[(f"{fa(i)}. {mark(find(s['id'])[0])}{icon(s['id'], opened.get(s['id']))} {short(title(s['id'], opened), 38)} · {proj(s['projectName'])}"
                  f" · {ago(s['last'])}", "c:" + s["id"])] for i, s in enumerate(rows, 1)]))
 
 
 def title(sid, opened=None):
     """The session's name in the app when it is open there, else its title or first prompt."""
-    s = dash.INDEX.sessions.get(sid) or {}
+    s = find(sid)[1] or {}
     return ((opened or {}).get(sid) or {}).get("name") or s.get("title") or s.get("prompt") or sid[:8]
 
 
 def project_list():
-    rows = [p for p in dash.projects(dash.window({"days": "90"})) if p["key"] not in ("scratch", "unknown")]
+    rows = [p for p in dash.projects(dash.window({"days": "90"}), dash.ALL) if p["key"] not in ("scratch", "unknown")]
     state["projects"] = [p["name"] for p in rows]
     return state["projects"]
 
@@ -559,10 +864,6 @@ def cmd_projects(_=""):
     btns = [(f"{fa(i)}. {proj(p)}", f"n:{i}") for i, p in enumerate(names, 1)]
     send("کار تازه در کدام پروژه؟" if state["draft"] else "یک پروژه را بزنید، بعد دستور را بنویسید:",
          **kb([btns[i:i + 2] for i in range(0, len(btns), 2)]))
-
-
-def alive(run):
-    return bool(run) and run.proc.poll() is None
 
 
 def waiting_on(waits):
@@ -603,19 +904,29 @@ def app_state(sid, o):
             else f"🟢 در برنامه Claude در حال کار · {since}؛ پیامتان در پایان این نوبت به آن داده می‌شود")
 
 
+def run_of(sid):
+    """The bot's open run of a session."""
+    return next((r for r in live_runs() if r.sid == sid), None)
+
+
+def talk(src, s):
+    """The conversation of a session, without its subagents."""
+    main = [f for f in s["files"] if "subagents" not in Path(f).parts]
+    return dash.TALK[src](Path(main[0])) if main else []
+
+
 def session_card(sid):
-    s = dash.INDEX.sessions.get(sid)
+    src, s = find(sid)
     if not s:
         return "این نشست پیدا نشد"
-    main = [f for f in s["files"] if "subagents" not in Path(f).parts]
-    items = dash.conversation(main[0]) if main else []
-    run, o = state["run"], dash.open_sessions().get(sid)
-    st = (run_state(run) if alive(run) and run.sid == sid
-          else app_state(sid, o) or f"⚫ بسته · آخرین فعالیت {dur(idle_sec(s))} پیش")
+    items = talk(src, s)
+    run, o = run_of(sid), dash.open_sessions().get(sid)
+    st = (run_state(run) if run else app_state(sid, o) or f"⚫ بسته · آخرین فعالیت {dur(idle_sec(s))} پیش" if src == "claude"
+          else f"🕘 آخرین فعالیت {ago(s['last'])}")   # the others do not tell whether their app has the session open
     tool = next((i for i in reversed(items) if i["k"] == "tool"), None)
     text = next((i for i in reversed(items) if i["k"] == "assistant"), None)
     lines = [f"💬 {short((o or {}).get('name') or s['title'] or s['prompt'] or sid, 70)}",
-             f"📁 {proj(s['projectName'])} · {sid[:8]} · {usd(s['cost'])}",
+             f"📁 {mark(src)}{proj(s['projectName'])} · {sid[:8]} · {usd(s['cost'])}",
              f"🧠 {'، '.join(m for m, _ in s['models'].most_common(2)) or '—'} · {tok(s['tokens'])} توکن · {fa(s['turns'])} نوبت",
              st]
     if tool:
@@ -626,19 +937,21 @@ def session_card(sid):
 
 
 def cmd_status(_=""):
-    run, lines, rows = state["run"], [], []
-    if alive(run):
-        lines.append(f"🤖 اجرای ربات: {proj(run.cwd)} · {run.sid[:8] if run.sid else 'در حال شروع'}\n{run_state(run)}")
-        rows.append([("⏹ توقف", "x:")] + ([("ℹ️ جزئیات", "c:" + run.sid)] if run.sid else []))
-    else:
+    runs, lines, rows = live_runs(), [], []
+    for run in runs:
+        lines.append(f"🤖 اجرای ربات: {TOOLS[run.src]} · {proj(run.cwd)} · {run.sid[:8] if run.sid else 'در حال شروع'}\n{run_state(run)}")
+        rows.append([(f"⏹ توقف {TOOLS[run.src]}", "x:" + run.src)] + ([("ℹ️ جزئیات", "c:" + run.sid)] if run.sid else []))
+    if not runs:
         lines.append("🤖 اجرای بازی در ربات نیست")
     t = state["target"]
     if t:
-        lines.append("✍️ پیام بعدی: " + (f"کار تازه در {proj(t[1])}" if t[0] == "new" else f"ادامه نشست {t[1][:8]}"))
-    elif not alive(run) and state["last"]:
+        lines.append("✍️ پیام بعدی: " + (f"کار تازه {TOOLS[t[2]]} در {proj(t[1])}" if t[0] == "new" else f"ادامه نشست {t[1][:8]}"))
+    elif len(runs) > 1:
+        lines.append(f"✍️ پیام بعدی: {TOOLS[runs[0].src]} (برای بقیه به پیام خودشان پاسخ دهید)")
+    elif not runs and state["last"]:
         lines.append(f"✍️ پیام بعدی: ادامه آخرین نشست ربات ({state['last'][:8]})")
     opened = dash.open_sessions()
-    act = sorted(((k, o) for k, o in opened.items() if not (alive(run) and k == run.sid)), key=lambda x: -x[1]["since"])[:8]
+    act = sorted(((k, o) for k, o in opened.items() if not run_of(k)), key=lambda x: -x[1]["since"])[:8]
     if act:
         lines.append("\nنشست‌های باز در برنامه Claude (🟢 در کار، ⚪ بی‌کار، 🔐 منتظر اجازه، ⏸ منتظر پیام؛ بزنید):")
         rows += [[(f"{icon(k, o)} {short(title(k, opened), 36)} · {proj(o['cwd'])} · {dur(time.time() - o['since'])}",
@@ -655,12 +968,11 @@ def on_session(sid):
 def on_history(ref, per=6):
     """The session's recent messages, `per` at a time from the end (page 0 = newest); runs of tools fold into one line."""
     sid, _, page = ref.rpartition(":")
-    page, s = int(page or 0), dash.INDEX.sessions.get(sid)
+    page, (src, s) = int(page or 0), find(sid)
     if not s:
         return send("این نشست پیدا نشد")
-    main = [f for f in s["files"] if "subagents" not in Path(f).parts]
     rows = []
-    for i in dash.conversation(main[0]) if main else []:
+    for i in talk(src, s):
         if i["k"] == "tool":
             if rows and rows[-1][0] == "tool":
                 rows[-1][1].append(i["name"])
@@ -680,15 +992,18 @@ def on_history(ref, per=6):
          + "\n\n".join(lines), sid, **kb([nav]))
 
 
-def on_project(i):
+def on_project(ref):
+    i, _, src = ref.partition(":")
     cwd = pick(i, state["projects"])
     if not cwd:
         return send("فهرست پروژه‌ها کهنه شده؛ دوباره 📁 پروژه‌ها را بزنید.")
-    draft, state["draft"] = state["draft"], None
+    if not src and len(agents()) > 1:
+        return send(f"📁 {proj(cwd)}\nبا کدام ابزار؟", **kb([[(f"{MARKS[k]} {TOOLS[k]}", f"n:{i}:{k}") for k in agents()]]))
+    src, draft, state["draft"] = src or "claude", state["draft"], None
     if draft:
-        return start(cwd, draft)
-    state["target"] = ("new", cwd)
-    send(f"📁 {proj(cwd)}\n✍️ دستور را بنویسید تا کار تازه در این پروژه شروع شود.")
+        return start(src, cwd, draft)
+    state["target"] = ("new", cwd, src)
+    send(f"📁 {proj(cwd)}\n✍️ دستور را بنویسید تا کار تازه با {TOOLS[src]} در این پروژه شروع شود.")
 
 
 def pick(ref, items):
@@ -701,14 +1016,17 @@ def cmd_new(args):
     cwd = pick(ref, state["projects"] or project_list()) or ref
     if not ref:
         return cmd_projects()
+    word, _, rest = prompt.strip().partition(" ")
+    src, prompt = (word.lower(), rest) if word.lower() in RUNS else ("claude", prompt)
     if not prompt.strip():
-        return send("نمونه: /new 2 تست‌ها را اجرا کن و خطاها را رفع کن\n(شماره از /projects، یا مسیر کامل پوشه)")
-    start(cwd, prompt.strip())
+        return send("نمونه: /new 2 تست‌ها را اجرا کن و خطاها را رفع کن\n(شماره از /projects، یا مسیر کامل پوشه؛"
+                    " برای ابزار دیگر: /new 2 codex …)")
+    start(src, cwd, prompt.strip())
 
 
 def cmd_continue(args):
     ref, _, text = args.partition(" ")
-    sid = pick(ref, state["sessions"]) or next((k for k in dash.INDEX.sessions if ref and k.startswith(ref)), None)
+    sid = pick(ref, state["sessions"]) or next((k for k in dash.ALL.sessions if ref and k.startswith(ref)), None)
     if not ref:
         return cmd_sessions()
     if not sid or not text.strip():
@@ -717,12 +1035,16 @@ def cmd_continue(args):
 
 
 def continue_session(sid, text, force=False):
-    run = state["run"]
-    if run and run.sid == sid and run.proc.poll() is None:
+    run = run_of(sid)
+    if run:
         return run.say(text)
-    s = dash.INDEX.sessions.get(sid)
+    src, s = find(sid)
     if not s:
         return send("این نشست پیدا نشد")
+    if src == "antigravity" and s["entry"] != "antigravity-cli" and sid not in state["own"] and not force:
+        state["held"] = (sid, text)
+        return send("🟦 این نشست مال برنامه Antigravity است. اگر الان در برنامه باز است، اول آن را ببندید؛ وگرنه دو برنامه در یک"
+                    " نشست می‌نویسند. از ربات ادامه بدهم؟", sid, **kb([[("▶️ ادامه", "h:y"), ("✖️ نه", "h:n")]]))
     o = None if sid in state["own"] else dash.open_sessions().get(sid)
     with inbox_cv:
         waiting = sid in listening
@@ -736,7 +1058,7 @@ def continue_session(sid, text, force=False):
         return send("⚪ این نشست در برنامه Claude باز و بی‌کار است؛ پیام تلگرام فقط به نشستی می‌رسد که در کار است یا منتظر"
                     " تلگرام مانده. در یک اجرای جدا (--resume) ادامه بدهم؟ آن‌وقت دو برنامه در یک نشست می‌نویسند.", sid,
                     **kb([[("▶️ اجرای جدا", "h:y"), ("✖️ نه", "h:n")]]))
-    start(s["cwd"], text, resume=sid)
+    start(src, s["cwd"], text, resume=sid)
 
 
 def on_held(choice):
@@ -748,12 +1070,15 @@ def on_held(choice):
     send("ادامه داده نشد. پیام شما:\n" + held[1])
 
 
-def cmd_stop(_=""):
-    run = state["run"]
-    if not run:
+def cmd_stop(src=""):
+    runs = [r for r in live_runs() if src not in RUNS or r.src == src]
+    runs = [r for r in runs if r.busy] or runs
+    if not runs:
         return send("اجرایی در جریان نیست")
-    run.stop()
-    send("⏹ متوقف شد")
+    if len(runs) > 1:
+        return send("کدام اجرا متوقف شود؟", **kb([[(f"⏹ {TOOLS[r.src]} · {proj(r.cwd)}", "x:" + r.src)] for r in runs]))
+    runs[0].stop()
+    send(f"⏹ {TOOLS[runs[0].src]} متوقف شد")
 
 
 def set_alerts(on, where=""):
@@ -806,7 +1131,7 @@ def handle(u):
             return tg("answerCallbackQuery", callback_query_id=q["id"],
                       text="" if ok else "اول یک گزینه را بزنید" if pick == "ok" and key in pending else "این پرسش دیگر باز نیست")
         tg("answerCallbackQuery", callback_query_id=q["id"])
-        dash.INDEX.refresh()
+        dash.ALL.refresh()
         return CALLBACKS[kind](rest) if kind in CALLBACKS else None
     m = u.get("message") or {}
     chat, text = m.get("chat", {}).get("id"), (m.get("text") or "").strip()
@@ -817,7 +1142,7 @@ def handle(u):
         return tg("sendMessage", chat_id=chat, text=f"شناسه گفت‌وگوی شما: {chat}\nآن را به‌عنوان chat_id در bot.json بگذارید و ربات را دوباره اجرا کنید.")
     if chat != CHAT or not text:
         return
-    dash.INDEX.refresh()
+    dash.ALL.refresh()
     if text in BUTTONS:
         return BUTTONS[text]()
     if text.startswith("/"):
@@ -825,17 +1150,20 @@ def handle(u):
         fn = COMMANDS.get(cmd[1:].split("@")[0].lower())
         return fn(args.strip()) if fn else cmd_help()
     reply = (m.get("reply_to_message") or {}).get("message_id")
-    run, target, oq = state["run"], state["target"], open_question()
+    runs, target, oq = live_runs(), state["target"], open_question()
     if oq:
         choose(*oq, typed=text)
     elif reply in msg_session:
         continue_session(msg_session[reply], text)
     elif target:
         state["target"] = None
-        start(target[1], text) if target[0] == "new" else continue_session(target[1], text)
-    elif alive(run):
-        if run.busy:
+        start(target[2], target[1], text) if target[0] == "new" else continue_session(target[1], text)
+    elif runs:
+        run = runs[0]
+        if run.busy and run.src == "claude":
             send("Claude هنوز مشغول است؛ پیام بعد از پایان کار فرستاده می‌شود.")
+        elif run.busy or len(runs) > 1:
+            send(f"↪️ به {TOOLS[run.src]} در {proj(run.cwd)} داده شد.")
         run.say(text)
     elif state["last"]:
         send(f"↩️ ادامه آخرین نشست ربات ({state['last'][:8]})")
@@ -856,7 +1184,10 @@ def finished(last):
             send(f"✅ نشست «{short(title(k, opened), 60)}» ({proj(o['cwd'])}) در برنامه Claude کارش تمام شد و منتظر شماست.", k)
 
 
-TOOLS = {"codex": "Codex", "antigravity": "Antigravity"}
+def window_name(w):
+    m = w.get("minutes") or 0
+    length = "هفتگی" if m == 10080 else f"{fa(m / 1440)} روزه" if m >= 1440 else f"{fa(m / 60)} ساعته" if m else ""
+    return " · ".join(filter(None, (length, w.get("name"))))
 
 
 def tool_windows():
@@ -866,18 +1197,17 @@ def tool_windows():
     if not v.get("stale"):   # an old reading may belong to a window that has already reset
         yield from ((w["kind"], LIMIT_NAMES.get(w["kind"], w["kind"]), w) for w in v.get("windows", []))
     now = datetime.now().astimezone()
-    for src, tool in TOOLS.items():
+    for src in dash.CLI_LIMITS:
         ix = dash.SOURCES[src]
         ix.refresh()
         if not ix.files:   # not used on this PC
             continue
         v = dash.cli_limits(src)
         for w in [] if v.get("stale") else v["windows"]:
-            reset, m = dash.parse_ts(w.get("resetsAt")), w.get("minutes") or 0
+            reset = dash.parse_ts(w.get("resetsAt"))
             if w["pct"] is None or reset and reset <= now:
                 continue
-            length = "هفتگی" if m == 10080 else f"{fa(m / 1440)} روزه" if m >= 1440 else f"{fa(m / 60)} ساعته" if m else ""
-            yield f"{src}:{w['kind']}", " · ".join(filter(None, (tool, length, w.get("name")))), w
+            yield f"{src}:{w['kind']}", f"{TOOLS[src]} · {window_name(w)}", w
 
 
 def alerts():
@@ -910,10 +1240,9 @@ def ticker():
     while True:
         time.sleep(5)
         try:
-            run = state["run"]
-            if run:
+            for run in live_runs():
                 run.flush()
-                if run.busy and alive(run) and not any(p["run"] is run for p in pending.values()):
+                if run.busy and not any(p["run"] is run for p in pending.values()):
                     tg("sendChatAction", chat_id=CHAT, action="typing")
                 if not run.busy and time.time() - run.last > IDLE_CLOSE:
                     run.close()
@@ -935,7 +1264,7 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")   # Windows consoles default to a legacy codepage
     if not TOKEN:
         sys.exit("bot.json پیدا نشد یا token ندارد (نمونه: bot.example.json)")
-    dash.INDEX.refresh()
+    dash.ALL.refresh()
     dash.HOOKS["/api/hook/permission"] = hook_request
     dash.HOOKS["/api/hook/stop"] = stop_hook
     dash.REMOTE_AUTH = mini_app_ok

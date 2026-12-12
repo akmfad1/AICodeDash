@@ -77,8 +77,7 @@ def watch(icon):
 
 
 def quit_app(icon):
-    run = bot.state["run"]
-    if run and run.proc.poll() is None:
+    for run in bot.live_runs():
         run.stop()
     if bot.TOKEN and bot.CHAT:
         bot.send("⏹ AI Code Dash بسته شد؛ ربات تا اجرای دوباره جواب نمی‌دهد.")
