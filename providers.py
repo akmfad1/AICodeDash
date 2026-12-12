@@ -21,6 +21,8 @@ CODEX = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
 GEMINI = Path.home() / ".gemini"
 AGY_DIRS = [GEMINI / d for d in ("antigravity", "antigravity-ide", "antigravity-cli")]
 CLI_TIMEOUT = 45
+# Every agy started here (bot.py too) inherits this: its background updater opens a console window of its own.
+os.environ["AGY_CLI_DISABLE_AUTO_UPDATE"] = "true"
 
 
 def blank():
