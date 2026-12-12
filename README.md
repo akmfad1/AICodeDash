@@ -167,7 +167,7 @@ release.bat 1.2.3
 - اجراها با `claude -p` (پروتکل stream-json)، `codex app-server` و `agy acp` (نسخه 1.5 یا تازه‌تر) انجام می‌شوند؛ `codex` و `agy` باید در PATH باشند.
   هر ابزار یک اجرای جدا دارد و هم‌زمان کار می‌کنند. وقتی چند اجرا باز است، هر پیام نام ابزار و پروژه را دارد؛ برای پیام دادن به هر کدام به پیام خودش پاسخ دهید.
 - نشستی که در برنامه Codex یا VS Code باز است تا بسته نشدن آن از ربات ادامه نمی‌یابد (قفل خود Codex). برای نشست‌های برنامه و IDE‏ Antigravity ربات اول می‌پرسد،
-  چون اگر هم‌زمان در برنامه باز باشند دو برنامه در یک نشست می‌نویسند. هوک‌های پایین (اجازه و پایان کار نشست‌های برنامه) فقط برای Claude Code است.
+  چون اگر هم‌زمان در برنامه باز باشند دو برنامه در یک نشست می‌نویسند.
 - هر درخواست اجازه با دکمه‌های «اجازه»، «همیشه در این نشست» (اگر ابزار آن را پیشنهاد کند) و «رد» می‌آید و اگر ۱۵ دقیقه بی‌پاسخ بماند، رد می‌شود.
 - کار تازه: دستور را بنویسید و پروژه و ابزار را از دکمه‌ها انتخاب کنید (یا اول پروژه، بعد دستور). ادامه: در «نشست‌ها» یک نشست را بزنید و پیام بدهید، یا به هر پیامِ آن نشست پاسخ دهید (`--resume`).
 - پیام ساده به آخرین اجرای باز می‌رود؛ اگر بسته شده باشد، آخرین نشست ربات را ادامه می‌دهد. اجرای بی‌کار پس از ۳۰ دقیقه بسته می‌شود.
@@ -198,6 +198,20 @@ release.bat 1.2.3
   "Stop": [{"hooks": [{"type": "command", "timeout": 960,
     "command": "curl.exe -sf --noproxy 127.0.0.1 --max-time 950 -X POST http://127.0.0.1:4848/api/hook/stop -H \"Content-Type: application/json\" --data-binary \"@-\" || true"}]}]
   ```
+- همین دو هوک برای نشست‌های باز در Codex و Antigravity هم هست (اجازه‌ها، پایان کار و ادامه از تلگرام، فقط وقتی دور از سیستم هستید):
+  - Codex، در `~/.codex/hooks.json`. Codex هوک تازه را تا تأیید شما اجرا نمی‌کند: یک بار `codex` را در ترمینال باز کنید، `/hooks` را بزنید و هر دو را با `t` تأیید کنید.
+    ```json
+    {"hooks": {
+      "PermissionRequest": [{"matcher": "*", "hooks": [{"type": "command", "timeout": 960,
+        "command": "curl.exe -sf --noproxy 127.0.0.1 --max-time 950 -X POST http://127.0.0.1:4848/api/hook/codex/permission -H \"Content-Type: application/json\" --data-binary \"@-\"; exit 0"}]}],
+      "Stop": [{"hooks": [{"type": "command", "timeout": 960,
+        "command": "curl.exe -sf --noproxy 127.0.0.1 --max-time 950 -X POST http://127.0.0.1:4848/api/hook/codex/stop -H \"Content-Type: application/json\" --data-binary \"@-\"; exit 0"}]}]}}
+    ```
+  - Antigravity، در `~/.gemini/config/hooks.json` (برنامه، IDE و CLI). هوکی برای «اجازه لازم است» ندارد، پس اجازه‌های نشست‌های برنامه‌اش به تلگرام نمی‌آید.
+    ```json
+    {"aicodedash": {"Stop": [{"type": "command", "timeout": 960,
+      "command": "curl.exe -sf --noproxy 127.0.0.1 --max-time 950 -X POST http://127.0.0.1:4848/api/hook/antigravity/stop -H \"Content-Type: application/json\" --data-binary \"@-\" || exit 0"}]}}
+    ```
 - ربات باید روی همین سیستم اجرا شود و به api.telegram.org دسترسی داشته باشد. پراکسی را با متغیرهای `HTTPS_PROXY` بدهید. هیچ درگاهی باز نمی‌شود.
 - هر کس به حساب تلگرام شما دسترسی داشته باشد، می‌تواند روی این سیستم کار اجرا کند. تأیید دومرحله‌ای تلگرام را روشن نگه دارید.
 

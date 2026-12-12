@@ -191,7 +191,7 @@ def short(s, n=60):
 
 
 def describe(tool, inp):
-    if tool == "Bash":
+    if tool in ("Bash", "apply_patch"):   # apply_patch: Codex editing files
         return inp.get("command", "")[:1500]
     if tool == "Write":
         return f"{inp.get('file_path')}\n---\n{inp.get('content', '')[:500]}"
@@ -689,18 +689,20 @@ def away():
     return bool(CHAT) and state["alerts"] and idle_input() >= AWAY_AFTER
 
 
-def hook_request(d):
-    """PermissionRequest hook of any Claude Code session (POST /api/hook/permission): ask in Telegram while
-    the user is away (see away()). None = no decision, so the app asks as usual."""
+def hook_request(d, src="claude"):
+    """PermissionRequest hook of any Claude Code or Codex session (POST /api/hook/permission, /api/hook/codex/permission):
+    ask in Telegram while the user is away (see away()). None = no decision, so the app asks as usual."""
     sid = d.get("session_id")
     if not away() or sid in state["own"] or d.get("hook_event_name") != "PermissionRequest":
         return None   # the bot's own runs already ask over stdio
-    s = dash.INDEX.sessions.get(sid) or {}
-    head = f"\n📁 {proj(d.get('cwd') or '')} · {short(s.get('title') or s.get('prompt') or str(sid)[:8], 50)} (برنامه Claude)"
+    s = find(sid)[1] or {}
+    head = f"\n📁 {proj(d.get('cwd') or '')} · {short(s.get('title') or s.get('prompt') or str(sid)[:8], 50)} (برنامه {TOOLS[src]})"
     p = ask(None, None, {"tool_name": d.get("tool_name"), "input": d.get("tool_input"),
                          "permission_suggestions": d.get("permission_suggestions")}, sid, head)
     if not p["done"].wait(ASK_TIMEOUT):
-        answer(p["key"], "t", "⌛ بی‌پاسخ ماند؛ در برنامه Claude بپرسید")
+        answer(p["key"], "t", f"⌛ بی‌پاسخ ماند؛ در برنامه {TOOLS[src]} بپرسید")
+    if p["out"] and src == "codex":   # it refuses a decision with updatedInput
+        p["out"]["hookSpecificOutput"]["decision"].pop("updatedInput", None)
     return p["out"]
 
 
@@ -714,20 +716,33 @@ def back_in_app(path, pos):
         return any(b'"type":"queue-operation"' in raw or b'"type":"hook_cancelled"' in raw for raw in fh)
 
 
-def stop_hook(d):
-    """Stop hook of any Claude Code session (POST /api/hook/stop): hand the open session the Telegram messages
-    queued for it, and while the user is away wait for one, so it goes on in the app. None = stop as usual."""
+def stop_hook(d, src="claude"):
+    """Stop hook of any session of the three tools (POST /api/hook/stop, /api/hook/<tool>/stop): hand the open session
+    the Telegram messages queued for it, and while the user is away wait for one, so it goes on in the app.
+    None = stop as usual."""
+    ask_text = d.get("lastUserInput")   # Antigravity: a new conversation has no title yet
+    if src == "antigravity":   # other field names; not the end of the work for a subagent, background tasks or a cancel
+        if (not d.get("fullyIdle") or d.get("terminationReason") in ("USER_CANCELED", "ERROR")
+                or d.get("rootConversationId", d.get("conversationId")) != d.get("conversationId")):
+            return None
+        d = {"session_id": d.get("conversationId"), "transcript_path": d.get("transcriptPath"),
+             "cwd": d.get("cwd") or next(iter(d.get("workspacePaths") or []), "")}
     sid, path = d.get("session_id"), d.get("transcript_path")
     # No transcript file: a throwaway run (`claude -p --no-session-persistence` from a script), nobody to wait for.
     if not CHAT or sid in state["own"] or not Path(path or "").is_file():
         return None
-    name = f"«{short(title(str(sid), dash.open_sessions()), 60)}» ({proj(d.get('cwd') or '')})"
+    app = f"برنامه {TOOLS[src]}"
     was = sid in relayed   # was: this turn answered a Telegram message
     relayed.discard(sid)
     wait = not inbox.get(sid) and away()
-    reply = (d.get("last_assistant_message") or next(
-        (i["text"] for i in reversed(dash.conversation(path)) if i["k"] == "assistant"), "")
-             if was or wait else "")
+    reply, name = "", ""
+    if was or wait:
+        dash.SOURCES[src].refresh()
+        s = find(sid)[1]
+        called = title(str(sid), dash.open_sessions()) if src != "antigravity" or s and s["title"] else ask_text or sid[:8]
+        name = f"{mark(src)}«{short(called, 60)}» ({proj(d.get('cwd') or '')})"
+        items = dash.conversation(path) if src == "claude" else talk(src, s) if s else []
+        reply = d.get("last_assistant_message") or next((i["text"] for i in reversed(items) if i["k"] == "assistant"), "")
     with inbox_cv:
         if was and not (wait and not inbox.get(sid)):
             send(f"✅ {name}:\n{reply or 'کار تمام شد.'}", sid)
@@ -738,12 +753,12 @@ def stop_hook(d):
             mid = send(f"{body}\n\n⏸ منتظر شماست: تا {dur(ASK_TIMEOUT)} به این پیام پاسخ دهید تا همان نشست ادامه دهد."
                        " اگر پشت سیستم برگردید، زودتر تمام می‌شود.", sid)
             end = time.time() + ASK_TIMEOUT
-            pos = Path(path).stat().st_size
+            pos = Path(path).stat().st_size if src == "claude" else None   # the others log no typed-ahead message
             while not inbox.get(sid) and away() and time.time() < end and not back_in_app(path, pos):
                 inbox_cv.wait(3)
             listening.discard(sid)
             if mid and not inbox.get(sid):   # the waiting line is replaced, so the message does not contradict itself
-                why = ("در برنامه Claude ادامه دادید یا متوقفش کردید" if back_in_app(path, pos)
+                why = (f"در {app} ادامه دادید یا متوقفش کردید" if back_in_app(path, pos)
                        else "گزارش‌ها خاموش شد" if not state["alerts"]
                        else f"{dur(ASK_TIMEOUT)} گذشت" if time.time() >= end else "پشت سیستم برگشتید")
                 tg("editMessageText", chat_id=CHAT, message_id=mid, text=f"{body}\n\n⏹ دیگر منتظر نیست: {why}.")
@@ -753,7 +768,7 @@ def stop_hook(d):
     if not texts:
         return None
     relayed.add(sid)
-    return {"decision": "block",
+    return {"decision": "continue" if src == "antigravity" else "block",
             "reason": "The user sent this from Telegram; treat it as their next message:\n\n" + "\n\n".join(texts)}
 
 
@@ -781,7 +796,7 @@ def cmd_help(_=""):
          "• پیام ساده به آخرین اجرای باز، یا اگر بسته است به آخرین نشست ربات می‌رود.\n"
          "• 📊 وضعیت: کار فعلی، اجازه‌های منتظر و نشست‌های فعال دیگر.\n"
          "• 🔔 گزارش: محدودیت‌ها و ریست؛ و وقتی چند دقیقه با سیستم کار نکنید، اجازه‌ها، پرسش‌ها و پایان کار نشست‌های"
-         " برنامه Claude هم این‌جا می‌آید. از آیکون کنار ساعت هم روشن و خاموش می‌شود.\n\n"
+         " برنامه‌ها هم این‌جا می‌آید. از آیکون کنار ساعت هم روشن و خاموش می‌شود.\n\n"
          "دستورها: /dash /status /sessions /projects /usage /today /stop /alerts\n"
          "/new <شماره پروژه یا مسیر> [codex یا antigravity] <دستور> · /continue <شماره یا شناسه نشست> <پیام>", reply_markup=MAIN_KB)
 
@@ -896,7 +911,7 @@ def app_state(sid, o):
     """Status line of a session that is not the bot's run: waiting on Telegram, working or idle in the app, or closed."""
     w = waiting_on([p for p in pending.values() if not p["run"] and p["sid"] == sid])
     if w or sid in listening:
-        return w or "⏸ در برنامه Claude منتظر پیام تلگرام شماست"
+        return w or f"⏸ در برنامه {TOOLS.get(find(sid)[0], '')} منتظر پیام تلگرام شماست"
     if not o:
         return None
     since = dur(time.time() - o["since"])
@@ -922,7 +937,7 @@ def session_card(sid):
     items = talk(src, s)
     run, o = run_of(sid), dash.open_sessions().get(sid)
     st = (run_state(run) if run else app_state(sid, o) or f"⚫ بسته · آخرین فعالیت {dur(idle_sec(s))} پیش" if src == "claude"
-          else f"🕘 آخرین فعالیت {ago(s['last'])}")   # the others do not tell whether their app has the session open
+          else app_state(sid, None) or f"🕘 آخرین فعالیت {ago(s['last'])}")   # the others do not tell whether their app has the session open
     tool = next((i for i in reversed(items) if i["k"] == "tool"), None)
     text = next((i for i in reversed(items) if i["k"] == "assistant"), None)
     lines = [f"💬 {short((o or {}).get('name') or s['title'] or s['prompt'] or sid, 70)}",
@@ -1041,18 +1056,18 @@ def continue_session(sid, text, force=False):
     src, s = find(sid)
     if not s:
         return send("این نشست پیدا نشد")
-    if src == "antigravity" and s["entry"] != "antigravity-cli" and sid not in state["own"] and not force:
-        state["held"] = (sid, text)
-        return send("🟦 این نشست مال برنامه Antigravity است. اگر الان در برنامه باز است، اول آن را ببندید؛ وگرنه دو برنامه در یک"
-                    " نشست می‌نویسند. از ربات ادامه بدهم؟", sid, **kb([[("▶️ ادامه", "h:y"), ("✖️ نه", "h:n")]]))
     o = None if sid in state["own"] else dash.open_sessions().get(sid)
     with inbox_cv:
         waiting = sid in listening
         if waiting or (o and o["status"] != "idle"):   # open in the app and working: its Stop hook takes it
             inbox.setdefault(sid, []).append(text)
             inbox_cv.notify_all()
-            return send("📨 به نشست باز در برنامه Claude داده شد." if waiting else
+            return send(f"📨 به نشست باز در برنامه {TOOLS[src]} داده شد." if waiting else
                         "📥 نشست در برنامه Claude در کار است؛ پیام در پایان همین نوبت به آن داده می‌شود.", sid)
+    if src == "antigravity" and s["entry"] != "antigravity-cli" and sid not in state["own"] and not force:
+        state["held"] = (sid, text)
+        return send("🟦 این نشست مال برنامه Antigravity است. اگر الان در برنامه باز است، اول آن را ببندید؛ وگرنه دو برنامه در یک"
+                    " نشست می‌نویسند. از ربات ادامه بدهم؟", sid, **kb([[("▶️ ادامه", "h:y"), ("✖️ نه", "h:n")]]))
     if o and not force:
         state["held"] = (sid, text)
         return send("⚪ این نشست در برنامه Claude باز و بی‌کار است؛ پیام تلگرام فقط به نشستی می‌رسد که در کار است یا منتظر"
@@ -1087,7 +1102,7 @@ def set_alerts(on, where=""):
     with inbox_cv:
         inbox_cv.notify_all()   # reports off = back at the PC: let waiting Stop hooks end their sessions' turns
     send((f"🔔 گزارش‌ها روشن شد: محدودیت‌ها و ریست؛ و وقتی {fa(AWAY_AFTER / 60)} دقیقه با سیستم کار نکنید، اجازه‌ها،"
-          " پرسش‌ها و پایان کار نشست‌های برنامه Claude." if on
+          " پرسش‌ها و پایان کار نشست‌های برنامه‌ها." if on
           else "🔕 گزارش‌ها خاموش شد؛ فقط جواب کارهایی که از ربات می‌دهید می‌آید.") + where)
 
 
@@ -1267,6 +1282,9 @@ def main():
     dash.ALL.refresh()
     dash.HOOKS["/api/hook/permission"] = hook_request
     dash.HOOKS["/api/hook/stop"] = stop_hook
+    dash.HOOKS["/api/hook/codex/permission"] = lambda d: hook_request(d, "codex")
+    for src in ("codex", "antigravity"):
+        dash.HOOKS[f"/api/hook/{src}/stop"] = lambda d, src=src: stop_hook(d, src)
     dash.REMOTE_AUTH = mini_app_ok
     start_tunnel()
     tg("setMyCommands", commands=[{"command": c, "description": d} for c, d in MENU])
