@@ -35,6 +35,7 @@ TOKEN = CFG.get("token")
 CHAT = max(int(CFG.get("chat_id") or 0), 0)
 IDLE_CLOSE = 30 * 60      # close a finished run's process after this long without a message
 ASK_TIMEOUT = 15 * 60     # unanswered permission prompts are denied after this long (hook: left to the app)
+BACK_AFTER = 120   # a waiting Stop hook ends when the PC has had input for this long in a row
 AWAY_AFTER = float(CFG.get("away_minutes", 3)) * 60   # hooks use Telegram only after this long without keyboard/mouse
 DENY = {"behavior": "deny", "message": "The user denied this from Telegram."}
 TOOLS = {"claude": "Claude", "codex": "Codex", "antigravity": "Antigravity"}
@@ -185,6 +186,12 @@ def proj(path):
     return Path(path).name.strip() or path
 
 
+def banner(src, cwd=""):
+    """First line of every message about a tool: which app it is from (and the project)."""
+    name = proj(cwd or "")
+    return f"{MARKS[src]} {TOOLS[src]}" + (f" · {name}" if name else "")
+
+
 def short(s, n=60):
     s = " ".join(str(s or "").split())
     return s if len(s) <= n else s[:n] + "…"
@@ -266,15 +273,14 @@ class Run:
             del state["runs"][self.src]
 
     def send(self, text):
-        """With several runs at work, each message says which one it is from."""
-        head = f"{MARKS[self.src]} {TOOLS[self.src]} · {proj(self.cwd)}\n" if len(live_runs()) > 1 else ""
-        send(head + text, self.sid)
+        """Each message says which app (and project) it is from."""
+        send(f"{banner(self.src, self.cwd)}\n{text}", self.sid)
 
     def announce(self, sid):
         verb = "↪️ ادامه" if self.sid == sid else "▶️ شروع"
         self.sid, state["last"], self.announced = sid, sid, True
         state["own"].add(sid)
-        send(f"{verb} {TOOLS[self.src]} در {self.cwd}\nنشست {sid[:8]}", sid)
+        send(f"{banner(self.src)}\n{verb} در {self.cwd}\nنشست {sid[:8]}", sid)
 
     def tool(self, name, label):
         self.ntools += 1
@@ -408,7 +414,7 @@ class RpcRun(Run):
         if self.ready:
             return self.done(False, short(why, 500))
         self.busy = False
-        send(f"❌ {TOOLS[self.src]} شروع نشد: {why}\nپیام شما:\n" + "\n\n".join(self.queue))
+        send(f"{banner(self.src, self.cwd)}\n❌ شروع نشد: {why}\nپیام شما:\n" + "\n\n".join(self.queue))
         self.close()
 
     def decide(self, req, resp):
@@ -584,8 +590,7 @@ def find(sid):
 def ask(run, request_id, r, sid=None, head=""):
     """Show a permission prompt or AskUserQuestion in Telegram: from a bot run, or (run=None) from the hook."""
     key = str(next(keys))
-    if run and not head and (run.src != "claude" or len(live_runs()) > 1):
-        head = f" · {TOOLS[run.src]} · {proj(run.cwd)}"
+    head = head or banner(run.src, run.cwd)
     name, inp, sid = r.get("display_name") or r.get("tool_name"), r.get("input") or {}, sid or run.sid
     p = pending[key] = {"run": run, "req": request_id, "input": inp, "sugg": r.get("permission_suggestions"),
                         "msgs": {}, "t": time.time(), "done": threading.Event(), "out": None, "key": key, "sid": sid}
@@ -594,12 +599,12 @@ def ask(run, request_id, r, sid=None, head=""):
         for i, q in enumerate(p["qs"]):
             opts = "\n".join(f"{fa(j)}. {o.get('label')}" + (f" — {o['description']}" if o.get("description") else "")
                              for j, o in enumerate(q.get("options") or [], 1))
-            text = (f"❓ {q.get('header') or 'پرسش'}{head}\n{q.get('question')}\n\n{opts}\n\n"
+            text = (f"{head}\n❓ {q.get('header') or 'پرسش'}\n{q.get('question')}\n\n{opts}\n\n"
                     + ("چند گزینه را بزنید و بعد «تایید»، " if q.get("multiSelect") else "")
                     + "یا جواب خود را بنویسید.")
             p["msgs"][i] = (send(text, sid, reply_markup=question_kb(key, i)), text)
         return p
-    text = f"🔐 اجازه برای {name}{head}\n{r.get('text') or describe(r.get('tool_name'), inp)}"
+    text = f"{head}\n🔐 اجازه برای {name}\n{r.get('text') or describe(r.get('tool_name'), inp)}"
     row = [{"text": "✅ اجازه", "callback_data": f"p:{key}:a"}, {"text": "❌ رد", "callback_data": f"p:{key}:d"}]
     if r.get("permission_suggestions"):
         row.insert(1, {"text": "✅ همیشه در این نشست", "callback_data": f"p:{key}:s"})
@@ -696,7 +701,7 @@ def hook_request(d, src="claude"):
     if not away() or sid in state["own"] or d.get("hook_event_name") != "PermissionRequest":
         return None   # the bot's own runs already ask over stdio
     s = find(sid)[1] or {}
-    head = f"\n📁 {proj(d.get('cwd') or '')} · {short(s.get('title') or s.get('prompt') or str(sid)[:8], 50)} (برنامه {TOOLS[src]})"
+    head = f"{banner(src, d.get('cwd') or s.get('cwd') or '')} · {short(s.get('title') or s.get('prompt') or str(sid)[:8], 50)}"
     p = ask(None, None, {"tool_name": d.get("tool_name"), "input": d.get("tool_input"),
                          "permission_suggestions": d.get("permission_suggestions")}, sid, head)
     if not p["done"].wait(ASK_TIMEOUT):
@@ -740,21 +745,29 @@ def stop_hook(d, src="claude"):
         dash.SOURCES[src].refresh()
         s = find(sid)[1]
         called = title(str(sid), dash.open_sessions()) if src != "antigravity" or s and s["title"] else ask_text or sid[:8]
-        name = f"{mark(src)}«{short(called, 60)}» ({proj(d.get('cwd') or '')})"
+        hd, name = banner(src, d.get('cwd') or (s or {}).get('cwd') or ''), f"«{short(called, 60)}»"
         items = dash.conversation(path) if src == "claude" else talk(src, s) if s else []
         reply = d.get("last_assistant_message") or next((i["text"] for i in reversed(items) if i["k"] == "assistant"), "")
     with inbox_cv:
         if was and not (wait and not inbox.get(sid)):
-            send(f"✅ {name}:\n{reply or 'کار تمام شد.'}", sid)
+            send(f"{hd}\n✅ {name}:\n{reply or 'کار تمام شد.'}", sid)
         if wait and not inbox.get(sid):
             listening.add(sid)
-            body = (f"✅ {name}:\n{reply[:3000] or 'کار تمام شد.'}" if was
-                    else f"⏸ {name}\n🗨 {short(reply, 600) or 'کار تمام شد.'}")
+            cut = reply if len(reply) <= 3000 else reply[:3000] + "…"   # keeps the line breaks (a table, a list)
+            body = f"{hd}\n{'✅' if was else '⏸'} {name}:\n{cut or 'کار تمام شد.'}"
             mid = send(f"{body}\n\n⏸ منتظر شماست: تا {dur(ASK_TIMEOUT)} به این پیام پاسخ دهید تا همان نشست ادامه دهد."
-                       " اگر پشت سیستم برگردید، زودتر تمام می‌شود.", sid)
+                       f" اگر {dur(BACK_AFTER)} پشت سیستم کار کنید، زودتر تمام می‌شود.", sid)
             end = time.time() + ASK_TIMEOUT
             pos = Path(path).stat().st_size if src == "claude" else None   # the others log no typed-ahead message
-            while not inbox.get(sid) and away() and time.time() < end and not back_in_app(path, pos):
+            back = last = 0   # when the PC's input run began / last seen: a glance over a remote connection is not "back"
+            while not inbox.get(sid) and state["alerts"] and time.time() < end and not back_in_app(path, pos):
+                now = time.time()
+                if idle_input() < 6:
+                    back, last = back or now, now
+                elif now - last > 30:
+                    back = 0
+                if back and now - back >= BACK_AFTER:
+                    break
                 inbox_cv.wait(3)
             listening.discard(sid)
             if mid and not inbox.get(sid):   # the waiting line is replaced, so the message does not contradict itself
@@ -775,15 +788,15 @@ def stop_hook(d, src="claude"):
 def start(src, cwd, prompt, resume=None):
     old = state["runs"].get(src)
     if old and old.busy:
-        return send(f"یک اجرای {TOOLS[src]} هنوز در جریان است؛ اول /stop یا صبر کنید تا تمام شود.")
+        return send(f"{banner(src)}\nیک اجرا هنوز در جریان است؛ اول /stop یا صبر کنید تا تمام شود.")
     if old:
         old.close()
     if not cwd or not Path(cwd).is_dir():
-        return send(f"پوشه پیدا نشد: {cwd or 'این نشست پوشه ندارد'}")
+        return send(f"{banner(src)}\nپوشه پیدا نشد: {cwd or 'این نشست پوشه ندارد'}")
     try:
         state["runs"][src] = RUNS[src](cwd, prompt, resume)
     except OSError as e:
-        send(NO_CLAUDE if src == "claude" else f"❌ {e}")
+        send(f"{banner(src, cwd)}\n" + (NO_CLAUDE if src == "claude" else f"❌ {e}"))
 
 
 # ---------------------------------------------------------------- commands
@@ -940,8 +953,8 @@ def session_card(sid):
           else app_state(sid, None) or f"🕘 آخرین فعالیت {ago(s['last'])}")   # the others do not tell whether their app has the session open
     tool = next((i for i in reversed(items) if i["k"] == "tool"), None)
     text = next((i for i in reversed(items) if i["k"] == "assistant"), None)
-    lines = [f"💬 {short((o or {}).get('name') or s['title'] or s['prompt'] or sid, 70)}",
-             f"📁 {mark(src)}{proj(s['projectName'])} · {sid[:8]} · {usd(s['cost'])}",
+    lines = [banner(src), f"💬 {short((o or {}).get('name') or s['title'] or s['prompt'] or sid, 70)}",
+             f"📁 {proj(s['projectName'])} · {sid[:8]} · {usd(s['cost'])}",
              f"🧠 {'، '.join(m for m, _ in s['models'].most_common(2)) or '—'} · {tok(s['tokens'])} توکن · {fa(s['turns'])} نوبت",
              st]
     if tool:
@@ -1018,7 +1031,7 @@ def on_project(ref):
     if draft:
         return start(src, cwd, draft)
     state["target"] = ("new", cwd, src)
-    send(f"📁 {proj(cwd)}\n✍️ دستور را بنویسید تا کار تازه با {TOOLS[src]} در این پروژه شروع شود.")
+    send(f"{banner(src, cwd)}\n✍️ دستور را بنویسید تا کار تازه در این پروژه شروع شود.")
 
 
 def pick(ref, items):
@@ -1056,21 +1069,22 @@ def continue_session(sid, text, force=False):
     src, s = find(sid)
     if not s:
         return send("این نشست پیدا نشد")
+    b = banner(src, s["cwd"])
     o = None if sid in state["own"] else dash.open_sessions().get(sid)
     with inbox_cv:
         waiting = sid in listening
         if waiting or (o and o["status"] != "idle"):   # open in the app and working: its Stop hook takes it
             inbox.setdefault(sid, []).append(text)
             inbox_cv.notify_all()
-            return send(f"📨 به نشست باز در برنامه {TOOLS[src]} داده شد." if waiting else
-                        "📥 نشست در برنامه Claude در کار است؛ پیام در پایان همین نوبت به آن داده می‌شود.", sid)
+            return send(f"{b}\n" + ("📨 به نشست باز داده شد." if waiting else
+                                "📥 نشست در کار است؛ پیام در پایان همین نوبت به آن داده می‌شود."), sid)
     if src == "antigravity" and s["entry"] != "antigravity-cli" and sid not in state["own"] and not force:
         state["held"] = (sid, text)
-        return send("🟦 این نشست مال برنامه Antigravity است. اگر الان در برنامه باز است، اول آن را ببندید؛ وگرنه دو برنامه در یک"
+        return send(f"{b}\nاین نشست مال برنامه Antigravity است. اگر الان در برنامه باز است، اول آن را ببندید؛ وگرنه دو برنامه در یک"
                     " نشست می‌نویسند. از ربات ادامه بدهم؟", sid, **kb([[("▶️ ادامه", "h:y"), ("✖️ نه", "h:n")]]))
     if o and not force:
         state["held"] = (sid, text)
-        return send("⚪ این نشست در برنامه Claude باز و بی‌کار است؛ پیام تلگرام فقط به نشستی می‌رسد که در کار است یا منتظر"
+        return send(f"{b}\n⚪ این نشست باز و بی‌کار است؛ پیام تلگرام فقط به نشستی می‌رسد که در کار است یا منتظر"
                     " تلگرام مانده. در یک اجرای جدا (--resume) ادامه بدهم؟ آن‌وقت دو برنامه در یک نشست می‌نویسند.", sid,
                     **kb([[("▶️ اجرای جدا", "h:y"), ("✖️ نه", "h:n")]]))
     start(src, s["cwd"], text, resume=sid)
@@ -1093,7 +1107,7 @@ def cmd_stop(src=""):
     if len(runs) > 1:
         return send("کدام اجرا متوقف شود؟", **kb([[(f"⏹ {TOOLS[r.src]} · {proj(r.cwd)}", "x:" + r.src)] for r in runs]))
     runs[0].stop()
-    send(f"⏹ {TOOLS[runs[0].src]} متوقف شد")
+    send(f"{banner(runs[0].src, runs[0].cwd)}\n⏹ متوقف شد")
 
 
 def set_alerts(on, where=""):
@@ -1176,12 +1190,12 @@ def handle(u):
     elif runs:
         run = runs[0]
         if run.busy and run.src == "claude":
-            send("Claude هنوز مشغول است؛ پیام بعد از پایان کار فرستاده می‌شود.")
+            send(f"{banner('claude', run.cwd)}\nهنوز مشغول است؛ پیام بعد از پایان کار فرستاده می‌شود.")
         elif run.busy or len(runs) > 1:
-            send(f"↪️ به {TOOLS[run.src]} در {proj(run.cwd)} داده شد.")
+            send(f"{banner(run.src, run.cwd)}\n↪️ پیام شما داده شد.")
         run.say(text)
     elif state["last"]:
-        send(f"↩️ ادامه آخرین نشست ربات ({state['last'][:8]})")
+        send(f"{banner(find(state['last'])[0] or 'claude')}\n↩️ ادامه آخرین نشست ربات ({state['last'][:8]})")
         continue_session(state["last"], text)
     else:
         state["draft"] = text
@@ -1196,7 +1210,7 @@ def finished(last):
     for k, o in opened.items():
         was, last[k] = last.get(k), o["status"]
         if was and was != "idle" and o["status"] == "idle" and k not in state["own"] and k not in listening and away():
-            send(f"✅ نشست «{short(title(k, opened), 60)}» ({proj(o['cwd'])}) در برنامه Claude کارش تمام شد و منتظر شماست.", k)
+            send(f"{banner('claude', o['cwd'])}\n✅ نشست «{short(title(k, opened), 60)}» کارش تمام شد و منتظر شماست.", k)
 
 
 def window_name(w):
@@ -1206,11 +1220,11 @@ def window_name(w):
 
 
 def tool_windows():
-    """(key, name, window) of each fresh limit window of Claude Code, Codex and Antigravity."""
+    """(key, tool, name, window) of each fresh limit window of Claude Code, Codex and Antigravity."""
     v = dash.plan_limits()
     dash.record_limits(v)   # feeds the Analysis tab's limit estimates even while the dashboard is closed
     if not v.get("stale"):   # an old reading may belong to a window that has already reset
-        yield from ((w["kind"], LIMIT_NAMES.get(w["kind"], w["kind"]), w) for w in v.get("windows", []))
+        yield from ((w["kind"], "claude", LIMIT_NAMES.get(w["kind"], w["kind"]), w) for w in v.get("windows", []))
     now = datetime.now().astimezone()
     for src in dash.CLI_LIMITS:
         ix = dash.SOURCES[src]
@@ -1222,15 +1236,15 @@ def tool_windows():
             reset = dash.parse_ts(w.get("resetsAt"))
             if w["pct"] is None or reset and reset <= now:
                 continue
-            yield f"{src}:{w['kind']}", f"{TOOLS[src]} · {window_name(w)}", w
+            yield f"{src}:{w['kind']}", src, window_name(w), w
 
 
 def alerts():
-    """Report limits passing 80% / 95% and their reset. What was reported is kept in local.json, so a restart does
+    """Report limits passing 80% / 95% / 100% and their reset. What was reported is kept in local.json, so a restart does
     not repeat it; a message that could not be sent is not recorded and is tried again at the next check."""
     old = dash.read_local().get("alerted", {})   # key -> window's reset time, last pct, highest reported
     kept = dict(old)
-    for kind, name, w in tool_windows():
+    for kind, src, name, w in tool_windows():
         pct, prev, reset = w["pct"] or 0, old.get(kind), dash.parse_ts(w.get("resetsAt"))
         since = prev and dash.parse_ts(prev["reset"])
         # the API's reset time wobbles by a second (19:29:59 / 19:30:00): only a big jump is a new window
@@ -1238,12 +1252,12 @@ def alerts():
         done = prev["done"] if prev and not new else 0
         if new and prev["pct"] >= 80:
             nxt = f" · ریست بعدی {when(w['resetsAt'])}" if reset else ""
-            if not send(f"🔄 محدودیت {name} ریست شد · مصرف فعلی {fa(pct)}٪{nxt}"):
+            if not send(f"{banner(src)}\n🔄 محدودیت {name} ریست شد · مصرف فعلی {fa(pct)}٪{nxt}"):
                 continue
-        top = max((th for th in (80, 95) if pct >= th), default=0)   # one message however many were passed at once
+        top = max((th for th in (80, 95, 100) if pct >= th), default=0)   # one message however many were passed at once
         if top > done:
             head = f"⛔ محدودیت {name} تمام شد (۱۰۰٪)" if pct >= 100 else f"⚠️ محدودیت {name} به {fa(pct)}٪ رسید"
-            if send(f"{head} · ریست {when(w['resetsAt'])}"):
+            if send(f"{banner(src)}\n{head} · ریست {when(w['resetsAt'])}"):
                 done = top
         kept[kind] = {"reset": w.get("resetsAt") if new or not prev else prev["reset"], "pct": pct, "done": done}
     if kept != old:
