@@ -120,7 +120,8 @@ def parse_codex(path):
             r, w = u.get("cached_input_tokens", 0), u.get("cache_write_input_tokens", 0)
             s["msgs"].append((p.get("response_id"), ts, model, u.get("input_tokens", 0) - r - w,
                               u.get("output_tokens", 0), w, 0, r, u.get("reasoning_output_tokens", 0), effort))
-        elif t == "event_msg" and p.get("type") == "token_count" and p.get("rate_limits"):
+        elif t == "event_msg" and p.get("type") == "token_count" and codex_windows([p.get("rate_limits") or {}]):
+            # a snapshot without windows (another limit id, "premium") must not replace a real reading
             s["limits"] = {"plan": p["rate_limits"].get("plan_type"), "windows": codex_windows([p["rate_limits"]]), "at": ts}
             t, pct = datetime.fromisoformat(ts).timestamp(), percents(s["limits"])
             if not log or log[-1][1] != pct or t - log[-1][0] >= 900:
