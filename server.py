@@ -706,9 +706,9 @@ def from_statusline():
     return wins and (j["at"], wins)
 
 
-def last_msg():
-    INDEX.refresh()
-    return INDEX.msgs[-1]["t"].timestamp() if INDEX.msgs else 0
+def last_msg(ix=INDEX):
+    ix.refresh()
+    return ix.msgs[-1]["t"].timestamp() if ix.msgs else 0
 
 
 def _plan_limits():
@@ -920,20 +920,22 @@ def limits():
     return v
 
 
-CLI_TTL = 900   # ask a CLI at most this often, and only while the dashboard is being looked at or bot reports are on
+CLI_TTL = 300   # ask a CLI at most this often (cli_due says when), and only while the dashboard is being looked at or bot reports are on
 HISTORY = HERE / "limits.jsonl"   # one line for each CLI answer: the percentages of that moment
 CLI_LIMITS = {"codex": providers.codex_limits, "antigravity": providers.agy_limits}
-_cli = {src: {"next": 0, "busy": False, "err": None} for src in CLI_LIMITS}
+_cli = {src: {"next": 0, "busy": False, "err": None, "read": 0, "seen": 0} for src in CLI_LIMITS}
 _cli_lock = threading.Lock()
 
 
 def ask_cli(src):
     state, err, wait = _cli[src], None, CLI_TTL
     try:
+        seen = last_msg(SOURCES[src])   # before asking: a call made meanwhile may not be in the answer
         v, now = CLI_LIMITS[src](), datetime.now().astimezone()
         save_local(**{"limits_" + src: v | {"at": now.isoformat()}})
         with open(HISTORY, "a", encoding="utf-8") as fh:
             fh.write(json.dumps({"src": src, "t": now.timestamp(), "pct": providers.percents(v)}) + "\n")
+        state.update(read=now.timestamp(), seen=seen)
     except providers.NoUsageCommand as e:
         err, wait = str(e), float("inf")
     except subprocess.TimeoutExpired:
@@ -943,15 +945,23 @@ def ask_cli(src):
     state.update(err=err, next=time.time() + wait, busy=False)
 
 
+def cli_due(src, v):
+    """As for Claude, the local logs are looked at first: the CLI is asked again only when they have a new message or a
+    window of the last reading v has reset, and at least every 30 minutes. Antigravity's files hold no percentages."""
+    state, now = _cli[src], time.time()
+    return now >= state["next"] and bool(
+        state["err"] or now - state["read"] >= IDLE_MAX or last_msg(SOURCES[src]) > state["seen"]
+        or any(w.get("resetsAt") and parse_ts(w["resetsAt"]).timestamp() <= now for w in v.get("windows", [])))
+
+
 def cli_limits(src):
     """Codex / Antigravity limits: at once the last reading, while the tool's CLI is asked in the background when that
     is due ("busy"). Codex also logs the limits with every response; whichever is newer counts."""
-    state = _cli[src]
+    state, v = _cli[src], read_local().get("limits_" + src) or {}
     with _cli_lock:
-        if not state["busy"] and time.time() >= state["next"]:
+        if not state["busy"] and cli_due(src, v):
             state["busy"] = True
             threading.Thread(target=ask_cli, args=(src,), daemon=True).start()
-    v = read_local().get("limits_" + src) or {}
     logged = max((f["limits"] for _, f in list(SOURCES[src].files.values()) if f and f.get("limits")), key=lambda x: x["at"], default=None)
     if logged and (not v or parse_ts(logged["at"]) > parse_ts(v["at"])):
         v = logged

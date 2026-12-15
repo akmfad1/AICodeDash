@@ -415,7 +415,7 @@ function historyCard(o, l){
   const rows = claude ? o.usage : o.usage.map(([t, p]) => [t, ...wins.map(w => p[w.kind])]).filter(r => r.slice(1).some(v => v != null));
   return `<div class="card mt"><h3 style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">تاریخچه درصد محدودیت‌ها <span class="key">${lines.map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('')}</span></h3>${usageChart(rows, lines)}<div class="small muted">${claude
     ? 'از نمونه‌های اپ دسکتاپ Claude، حدود هر ۱۵ دقیقه وقتی باز است؛ جایی که اپ بسته بوده، خط از نمونه پیش به نمونه بعد کشیده شده'
-    : `نمونه‌ها حدود هر ۱۵ دقیقه وقتی داشبورد باز یا گزارش ربات روشن است${st.src === 'codex' ? '، و پس از هر پاسخ Codex' : ''}؛ میان دو نمونه، خط کشیده شده`}</div></div>`;
+    : `نمونه‌ها هنگام مصرف حدود هر ۵ دقیقه و در بیکاری هر ۳۰ دقیقه، وقتی داشبورد باز یا گزارش ربات روشن است${st.src === 'codex' ? '، و پس از هر پاسخ Codex' : ''}؛ میان دو نمونه، خط کشیده شده`}</div></div>`;
 }
 // which tool has quota left now: a model group is as free as its fullest window, a tool as its freest group
 function freeCard(all){

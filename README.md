@@ -22,7 +22,7 @@ AI Code Dash ابزاری مستقل است و وابسته به Anthropic، Ope
 | مقصد | کی | چه چیزی |
 |---|---|---|
 | `api.anthropic.com/api/oauth/usage` | برای کارت محدودیت‌ها و گزارش ربات، فقط وقتی داده تازه از نوار وضعیت Claude Code نیست؛ حداکثر هر ۵ دقیقه و فقط اگر از آخرین خواندن پیام تازه‌ای آمده یا پنجره‌ای ریست شده (بی‌کاری: هر ۳۰ دقیقه؛ پس از خطای 429 فاصله تا ۱ ساعت بیشتر می‌شود) | توکن ورود Claude Code (`~/.claude/.credentials.json`)؛ توکن به صفحه داده نمی‌شود. این نشانی مستند رسمی ندارد |
-| سرورهای OpenAI و Google، از راه CLI خودشان | وقتی «نمای کلی» یا آنالیز باز است یا گزارش ربات روشن است؛ برای هر کدام حداکثر هر ۱۵ دقیقه | AI Code Dash دستور `codex app-server` و `agy -p /usage` را در پس‌زمینه اجرا می‌کند تا لیمیت را بگیرد. این دو با ورود خودشان می‌پرسند؛ AI Code Dash توکن آن‌ها را نمی‌خواند، مدلی صدا زده نمی‌شود و سهمیه‌ای مصرف نمی‌شود |
+| سرورهای OpenAI و Google، از راه CLI خودشان | وقتی «نمای کلی» یا آنالیز باز است یا گزارش ربات روشن است؛ برای هر کدام حداکثر هر ۵ دقیقه، و اگر فایل‌های محلی مصرف تازه‌ای نشان ندهند هر ۳۰ دقیقه | AI Code Dash دستور `codex app-server` و `agy -p /usage` را در پس‌زمینه اجرا می‌کند تا لیمیت را بگیرد. این دو با ورود خودشان می‌پرسند؛ AI Code Dash توکن آن‌ها را نمی‌خواند، مدلی صدا زده نمی‌شود و سهمیه‌ای مصرف نمی‌شود |
 | `fonts.googleapis.com` و `fonts.gstatic.com` | باز شدن داشبورد در مرورگر | دانلود فونت وزیرمتن |
 | `api.telegram.org` | فقط وقتی `bot.json` توکن دارد | گزارش‌ها، دستورها، پرسش‌های اجازه (با متن دستور یا بخشی از فایل) و پاسخ‌های Claude |
 | `claude.ai` | فقط با کلیک روی افزونه کروم | خواندن تاریخ تمدید پلن |
@@ -284,7 +284,7 @@ Telegram-signed `initData` for your bot and chat, less than a day old, and nothi
 local login token (at most every 5 minutes); the page loads a font from Google Fonts; the Telegram bot, only if you
 configure it, sends reports, permission prompts and replies through Telegram; the experimental Chrome extension reads the
 plan renewal date from claude.ai when clicked; while the overview or analysis is open or bot reports are on, the `codex` and `agy` CLIs are run
-at most every 15 minutes to ask for their own limits (AI Code Dash does not read their tokens); once a day the dashboard asks api.github.com for the latest release number
+at most every 5 minutes (every 30 when the local logs show no new use) to ask for their own limits (AI Code Dash does not read their tokens); once a day the dashboard asks api.github.com for the latest release number
 (nothing is downloaded or installed automatically).
 
 **Shared PCs:** the dashboard has no login and `127.0.0.1` is shared by all Windows accounts, so another user on the
