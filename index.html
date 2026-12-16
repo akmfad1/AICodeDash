@@ -10,9 +10,9 @@
 <style>
 :root{
   --page:#f9f9f7; --surface:#fcfcfb; --surface-2:#f3f2ee; --border:#e4e3de;
-  --ink:#0b0b0b; --ink-2:#52514e; --ink-3:#7d7c77;
+  --ink:#0b0b0b; --ink-2:#52514e; --ink-3:#6b6a65;
   --s1:#2a78d6; --s2:#eb6834; --s3:#1baf7a; --s4:#eda100; --s5:#e87ba4; --s6:#008300; --s7:#6250d6; --s8:#e34948;
-  --good:#0ca30c; --warn:#fab219; --crit:#d03b3b;
+  --good:#0ca30c; --warn:#fab219; --warn-ink:#8a5a00; --crit:#d03b3b;
   --q1:#cde2fb; --q2:#9ec5f4; --q3:#6da7ec; --q4:#3987e5; --q5:#256abf; --q6:#184f95; --q7:#0d366b;
   --accent-bg:#e8f1fc;
 }
@@ -21,19 +21,20 @@
   --ink:#f0efec; --ink-2:#c3c2b7; --ink-3:#8f8e86;
   --s1:#3987e5; --s2:#d95926; --s3:#199e70; --s4:#c98500; --s5:#d55181; --s6:#0ca30c; --s7:#9085e9; --s8:#e66767;
   --q1:#184f95; --q2:#1c5cab; --q3:#256abf; --q4:#2a78d6; --q5:#5598e7; --q6:#86b6ef; --q7:#cde2fb;
-  --accent-bg:#16263b;
+  --accent-bg:#16263b; --warn-ink:#fab219;
 }}
 :root[data-theme="dark"]{
   --page:#0d0d0d; --surface:#1a1a19; --surface-2:#242422; --border:#33332f;
   --ink:#f0efec; --ink-2:#c3c2b7; --ink-3:#8f8e86;
   --s1:#3987e5; --s2:#d95926; --s3:#199e70; --s4:#c98500; --s5:#d55181; --s6:#0ca30c; --s7:#9085e9; --s8:#e66767;
   --q1:#184f95; --q2:#1c5cab; --q3:#256abf; --q4:#2a78d6; --q5:#5598e7; --q6:#86b6ef; --q7:#cde2fb;
-  --accent-bg:#16263b;
+  --accent-bg:#16263b; --warn-ink:#fab219;
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--page);color:var(--ink);font:14px/1.7 Vazirmatn,Tahoma,sans-serif}
 button,input,select{font:inherit;color:inherit}
 a{color:var(--s1)}
+:focus-visible{outline:2px solid var(--s1);outline-offset:2px}
 .app{display:grid;grid-template-columns:210px 1fr;min-height:100vh}
 nav{background:var(--surface);border-inline-start:0;border-inline-end:1px solid var(--border);padding:12px;position:sticky;top:0;height:100vh}
 nav h1{margin:0 0 14px;text-align:center} nav h1 img{display:block;width:152px;height:152px;margin:0 auto 6px}
@@ -55,19 +56,24 @@ footer{margin-top:auto;padding-top:32px;text-align:center}
 nav .src{display:flex} nav .src button{width:auto;flex:1 1 auto;justify-content:center;padding:4px 3px;font-size:11.5px}
 main>.src{display:none}
 .tool{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;cursor:pointer;font:inherit;text-align:start;color:inherit} .tool:hover{border-color:var(--ink-3)}
-.tool.on{border-color:var(--s1);box-shadow:0 0 0 1px var(--s1)}
 .tool h3{display:flex;justify-content:space-between;gap:8px;margin-bottom:8px}
 .tool .row{display:flex;justify-content:space-between;gap:8px;font-size:13px}
 .tool .meter{margin:4px 0 8px}
+.other{display:flex;align-items:center;gap:12px;padding:8px 16px;cursor:pointer;font-size:13px;text-align:start;color:inherit} .other:hover{border-color:var(--ink-3)}
+.other .meter{flex:1 1 60px;margin:0;height:6px}
+.duo{grid-template-columns:minmax(240px,1fr) 2fr}
+#view[aria-busy=true]{opacity:.5;pointer-events:none;transition:opacity .15s}
 .muted{color:var(--ink-3)} .small{font-size:12px}
 #adv{display:inline-flex;gap:6px;align-items:center;background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:5px 10px;font-size:13px;color:var(--ink-3);cursor:help}
 #adv:empty{display:none}
+#range.off{visibility:hidden}
 #adv.on{color:var(--ink)} #adv.on svg{color:var(--good)}
 .grid{display:grid;gap:14px}
 .g4{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
 .g2{grid-template-columns:repeat(auto-fit,minmax(340px,1fr))}
-.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;min-width:0}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;min-width:0;overflow-x:auto}
 .card h3{margin:0 0 12px;font-size:14px;font-weight:500;color:var(--ink-2)}
+.split{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .stat .v{font-size:26px;font-weight:700;line-height:1.3}
 .stat .l{color:var(--ink-2);font-size:13px}
 .stat .s{color:var(--ink-3);font-size:12px;margin-top:4px}
@@ -105,7 +111,7 @@ th,td{padding:8px 10px;text-align:start;border-bottom:1px solid var(--border);ve
 th{color:var(--ink-3);font-weight:500;font-size:12px;white-space:nowrap}
 th button.sort{background:none;border:0;padding:0;font-weight:inherit;color:inherit;cursor:pointer}
 th button.sort:hover, th[aria-sort] button.sort{color:var(--ink)}
-tr.click{cursor:pointer} tr.click:hover td{background:var(--surface-2)}
+tr.click{cursor:pointer} tr.click:focus-visible{outline-offset:-2px} tr.click:hover td{background:var(--surface-2)}
 .tbl{overflow-x:auto}
 .ltr{direction:ltr;unicode-bidi:isolate}
 .tag{display:inline-block;padding:0 8px;border-radius:6px;background:var(--surface-2);color:var(--ink-2);font-size:12px;margin:2px}
@@ -138,7 +144,11 @@ pre{white-space:pre-wrap;word-break:break-word;background:var(--surface-2);paddi
 .back{background:none;border:1px solid var(--border);border-radius:8px;padding:4px 12px;cursor:pointer}
 .remote #runCard,.remote button.run{display:none}   /* mini app: view only */
 .remote select.set{pointer-events:none;opacity:.6}
+/* four limit cards: two rows of two rather than three and a leftover */
+@media (min-width:761px) and (max-width:1270px){ .g2s:has(>:nth-child(4):last-child){grid-template-columns:1fr 1fr} }
 @media (max-width:760px){
+  .wide{display:none}
+  td:has(>.tag){white-space:nowrap}   /* the table scrolls sideways; wrapped tags would make every row tall */
   .app{grid-template-columns:1fr}
   /* bottom tab bar, like a phone app */
   nav{position:fixed;inset:auto 0 0 0;top:auto;height:auto;z-index:5;display:flex;padding:4px 2px calc(4px + env(safe-area-inset-bottom));
@@ -148,13 +158,18 @@ pre{white-space:pre-wrap;word-break:break-word;background:var(--surface-2);paddi
   nav button{flex:1 1 0;min-width:0;flex-direction:column;gap:2px;padding:6px 0 4px;border-radius:10px;text-align:center;
              font-size:10.5px;line-height:1.3;white-space:nowrap}
   nav button:hover{background:none}
-  nav button.on{background:none;color:var(--s1)}
+  nav button.on{background:none;color:var(--q5)}
   nav button.on svg{background:var(--accent-bg);border-radius:12px}
   nav svg{width:44px;height:26px;padding:3px 0}
   nav .s{display:block;overflow:hidden;text-overflow:ellipsis;max-width:100%}
   main{padding:16px 16px calc(84px + env(safe-area-inset-bottom))}
   .seg{flex-wrap:wrap} .seg button{padding:4px 10px}
-  .g2{grid-template-columns:1fr}
+  .g2,.duo{grid-template-columns:1fr}
+  .bar h2{order:-2} #theme{order:-1}   /* the theme button stays beside the title */
+  #range.off, #updated:empty{display:none}
+  #range{flex:1 1 100%;flex-wrap:nowrap} #range button{flex:1 1 auto;padding:4px 0;font-size:13px}
+  .lim{display:grid;grid-template-columns:1fr auto;align-items:center} .lim>*{grid-column:1/-1}   /* name and number on one line */
+  .lim h3{grid-column:1;margin:0} .lim .v{grid-area:1/2;font-size:20px}
   input[type=search],input[type=text],select{min-width:0;flex:1 1 140px}
 }
 </style>
@@ -173,7 +188,7 @@ pre{white-space:pre-wrap;word-break:break-word;background:var(--surface-2);paddi
       <span id="adv"></span>
       <div class="seg" id="range"></div>
       <span class="custom" id="custom">از <input id="jfrom" placeholder="۱۴۰۵/۰۹/۰۱" inputmode="numeric"> تا <input id="jto" placeholder="۱۴۰۵/۰۹/۳۰" inputmode="numeric"> <button class="back" id="japply">اعمال</button></span>
-      <button class="back" id="theme" title="تغییر پوسته">◐</button>
+      <button class="back" id="theme" title="تغییر پوسته" aria-label="تغییر پوسته">◐</button>
     </div>
     <div id="view"></div>
     <footer class="muted small">ابزار مستقل؛ وابسته به Anthropic، OpenAI یا Google نیست<span id="ver"></span></footer>
@@ -211,7 +226,7 @@ function fitSrc(){   // what only Claude Code has gives way when another tool is
 if (!TABS.some(t => t[0] === st.tab)) st.tab = 'overview';
 fitSrc();
 const $ = s => document.querySelector(s);
-const save = () => { try { localStorage.setItem('cd', JSON.stringify({src:st.src, tab:st.tab, days:st.days, from:st.from, to:st.to, theme:st.theme, runDir:st.runDir, sort:st.sort, psort:st.psort})); } catch {} };
+const save = () => { try { localStorage.setItem('cd', JSON.stringify({src:st.src, tab:st.tab, days:st.days, from:st.from, to:st.to, theme:st.theme, runDir:st.runDir, sort:st.sort, psort:st.psort, daily:st.daily})); } catch {} };
 const rq = () => 'src=' + st.src + '&' + period();
 const period = () => st.days === 'p' ? 'period=plan' : st.days === 't' ? `from=${iso(new Date())}&to=${iso(new Date())}` : st.days === 'c' && st.from && st.to ? `from=${st.from}&to=${st.to}` : `days=${st.days === 'c' ? 30 : st.days}`;
 
@@ -240,8 +255,8 @@ function parseJ(s){
 // ---------- format
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fa = (n, d=0) => Number(n||0).toLocaleString('fa-IR', {maximumFractionDigits:d});
-const tok = n => n >= 1e9 ? fa(n/1e9,2)+' میلیارد' : n >= 1e6 ? fa(n/1e6,1)+' میلیون' : n >= 1e3 ? fa(n/1e3,1)+' هزار' : fa(n);
-const usd = c => fa(c, c < 10 ? 2 : 0) + ' دلار';
+const tok = n => n >= 1e9 ? fa(n/1e9,2)+'\u00a0میلیارد' : n >= 1e6 ? fa(n/1e6,1)+'\u00a0میلیون' : n >= 1e3 ? fa(n/1e3,1)+'\u00a0هزار' : fa(n);
+const usd = c => fa(c, c < 10 ? 2 : 0) + '\u00a0دلار';
 const axUsd = (v, ax) => ax ? fa(v, v < 5 ? 2 : 0) + '$' : usd(v);   // chart axis / tooltip
 const dtf = new Intl.DateTimeFormat('fa-IR', {dateStyle:'medium', timeStyle:'short'});
 const df = new Intl.DateTimeFormat('fa-IR', {month:'short', day:'numeric'});
@@ -256,9 +271,9 @@ function ago(s){
   if (!s) return '—';
   const m = (Date.now() - new Date(s)) / 6e4;
   if (m < 1) return 'همین الان';
-  if (m < 60) return fa(m) + ' دقیقه پیش';
-  if (m < 1440) return fa(m/60) + ' ساعت پیش';
-  return fa(m/1440) + ' روز پیش';
+  if (m < 60) return fa(m) + '\u00a0دقیقه\u00a0پیش';
+  if (m < 1440) return fa(m/60) + '\u00a0ساعت\u00a0پیش';
+  return fa(m/1440) + '\u00a0روز\u00a0پیش';
 }
 const short = (s, n=70) => { s = String(s||''); return s.length > n ? s.slice(0,n) + '…' : s; };
 function modelName(m){ return m.replace(/^claude-/,'').replace(/^(gemini|gpt)-(\d+)-(\d+)/,'$1-$2.$3').replace(/-(\d+)-(\d+)$/,' $1.$2').replace(/-(\d+)$/,' $1'); }
@@ -290,20 +305,20 @@ function hbars(rows, opt={}){
     <div class="t" data-tip="${esc(r.tip ?? (r.n + '\n' + fa(r.v)))}"><i style="width:${r.v/max*100}%;background:${r.c || 'var(--s1)'}"></i></div>
     <div class="c">${r.txt ?? fa(r.v)}</div>`).join('') + `</div>`;
 }
-function barChart(rows, fmt){
+function barChart(rows, fmt, maxW = 480){
   if (!rows.length) return `<div class="empty">داده‌ای نیست</div>`;
-  const W = 480, H = 170, P = {l:46, r:6, t:8, b:22};
+  const W = Math.min(maxW, $('#view').clientWidth - 34), H = 170, P = {l:46, r:6, t:8, b:22};
   const max = Math.max(...rows.map(r => r.v)) || 1;
-  const step = (W - P.l - P.r) / rows.length, bw = Math.max(2, step - 2);
+  const step = (W - P.l - P.r) / rows.length, bw = Math.min(48, Math.max(2, step - 2));
   const y = v => H - P.b - v / max * (H - P.t - P.b);
   const ticks = [0, .5, 1].map(f => max * f);
-  const every = Math.ceil(rows.length / 6);
+  const every = Math.ceil(rows.length / (W / 80));
   let s = `<svg viewBox="0 0 ${W} ${H}" role="img">`;
   ticks.forEach(t => s += `<line class="grid-l" x1="${P.l}" x2="${W-P.r}" y1="${y(t)}" y2="${y(t)}"/><text class="ax" direction="ltr" x="${P.l-6}" y="${y(t)+4}" text-anchor="end">${esc(fmt(t,true))}</text>`);
   rows.forEach((r, i) => {
-    const x = P.l + i * step + 1, top = y(r.v), h = H - P.b - top, rad = Math.min(4, h, bw/2);
+    const x = P.l + i * step + (step - bw) / 2, top = y(r.v), h = H - P.b - top, rad = Math.min(4, h, bw/2);
     if (h > 0.5) s += `<path class="b" d="M${x},${H-P.b} V${top+rad} Q${x},${top} ${x+rad},${top} H${x+bw-rad} Q${x+bw},${top} ${x+bw},${top+rad} V${H-P.b} Z"/>`;
-    s += `<rect x="${x-1}" y="${P.t}" width="${step}" height="${H-P.t-P.b}" fill="transparent" data-tip="${esc(r.tip)}"/>`;
+    s += `<rect x="${P.l + i * step}" y="${P.t}" width="${step}" height="${H-P.t-P.b}" fill="transparent" data-tip="${esc(r.tip)}"/>`;
     if (i % every === 0) s += `<text class="ax" x="${x + bw/2}" y="${H-6}" text-anchor="middle">${esc(r.label)}</text>`;
   });
   return `<div class="chart">${s}</svg></div>`;
@@ -312,12 +327,12 @@ function barChart(rows, fmt){
 // sample (app closed). Drawn at the page's real width so text and dots keep their size; a red dot is a sample at the limit
 function usageChart(rows, lines){   // rows: [time, percent of each line]; lines: [name, colour]
   if (rows.length < 2) return '<div class="empty">هنوز نمونه‌ای در این بازه نیست</div>';
-  const W = Math.max(480, $('#view').clientWidth - 40), H = 200, P = {l:40, r:8, t:10, b:22}, t0 = rows[0][0], t1 = rows[rows.length - 1][0];
+  const W = Math.max(280, $('#view').clientWidth - 34), H = 200, P = {l:40, r:8, t:10, b:22}, t0 = rows[0][0], t1 = rows[rows.length - 1][0];
   const x = t => P.l + (t - t0) / (t1 - t0 || 1) * (W - P.l - P.r), y = v => H - P.b - v / 100 * (H - P.t - P.b);
   const short = t1 - t0 < 2 * 864e5, lab = t => short ? tf.format(new Date(t)) : df.format(new Date(t));
   let s = `<svg viewBox="0 0 ${W} ${H}" role="img">`;
   [0, 50, 100].forEach(v => s += `<line class="grid-l" x1="${P.l}" x2="${W-P.r}" y1="${y(v)}" y2="${y(v)}"/><text class="ax" direction="ltr" x="${P.l-6}" y="${y(v)+4}" text-anchor="end">${fa(v)}٪</text>`);
-  for (let i = 0; i <= 5; i++) { const t = t0 + (t1 - t0) * i / 5; s += `<text class="ax" x="${x(t)}" y="${H-6}" text-anchor="${i ? i < 5 ? 'middle' : 'end' : 'start'}">${lab(t)}</text>`; }
+  for (let i = 0; i <= 5; i++) { const t = t0 + (t1 - t0) * i / 5; s += `<text class="ax" x="${x(t)}" y="${H-6}" text-anchor="${i ? i < 5 ? 'middle' : 'start' : 'end'}">${lab(t)}</text>`; }
   lines.forEach(([, c], i) => {
     const k = i + 1;
     const p = rows.filter(r => r[k] != null).map(r => [x(r[0]), y(r[k])]), n = p.length, d = [], m = [];
@@ -359,7 +374,7 @@ function table(cols, rows, onClick, sort){
     return `<th ${on ? `aria-sort="${sort.dir}ending"` : ''}><button class="sort" id="sort-${k}" data-sort="${k}">${label} ${on ? (sort.dir === 'asc' ? '▲' : '▼') : ''}</button></th>`;
   };
   return `<div class="tbl"><table><thead><tr>${cols.map(th).join('')}</tr></thead><tbody>` +
-    rows.map((r,i) => `<tr ${onClick?`class="click" data-i="${i}"`:''}>${cols.map(c=>`<td>${c[1](r)}</td>`).join('')}</tr>`).join('') + `</tbody></table></div>`;
+    rows.map((r,i) => `<tr ${onClick?`class="click" tabindex="0" data-i="${i}"`:''}>${cols.map(c=>`<td>${c[1](r)}</td>`).join('')}</tr>`).join('') + `</tbody></table></div>`;
 }
 const tags = (list, n=5) => (list||[]).slice(0,n).map(([k,v]) => `<span class="tag ltr">${esc(k)} ${fa(v)}</span>`).join('');
 const modelTags = list => (list||[]).map(([m]) => `<span class="tag"><span class="dot" style="background:${modelColor(m)}"></span>${esc(modelName(m))}</span>`).join('');
@@ -368,14 +383,16 @@ const modelTags = list => (list||[]).map(([m]) => `<span class="tag"><span class
 const V = {};
 function dur(ms){
   const m = Math.max(0, Math.round(ms / 6e4)), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60);
-  return d ? `${fa(d)} روز و ${fa(h)} ساعت` : h ? `${fa(h)} ساعت و ${fa(m % 60)} دقیقه` : `${fa(m)} دقیقه`;
+  const two = (a, b, n) => a + (n ? ` و ${fa(n)} ${b}` : '');
+  return d ? two(`${fa(d)} روز`, 'ساعت', h) : h ? two(`${fa(h)} ساعت`, 'دقیقه', m % 60) : `${fa(m)} دقیقه`;
 }
 const advTag = m => m.advisor ? ' <span class="small muted">· مشاور</span>' : '';
 const LIMIT_NAMES = {session:'محدودیت ۵ ساعته', weekly_all:'هفتگی · همه مدل‌ها', weekly_opus:'هفتگی · Opus', weekly_sonnet:'هفتگی · Sonnet'};
 const span = w => (w.minutes || 10080) * 6e4;
-// Codex / Antigravity windows are named by their length and, when there are several, the models they cover
+// Codex / Antigravity windows are named by their length and, when there are several, the models they cover (isolated,
+// or a Persian date after the Latin name would swap places with it)
 const winLen = m => m === 10080 ? 'هفتگی' : m >= 1440 ? `${fa(m / 1440)} روزه` : m ? `${fa(m / 60)} ساعته` : 'محدودیت';
-const limitName = w => LIMIT_NAMES[w.kind] || (w.group ? esc(w.kind) : winLen(w.minutes) + (w.name ? ` · ${esc(w.name)}` : ''));
+const limitName = w => LIMIT_NAMES[w.kind] || (w.group ? esc(w.kind) : winLen(w.minutes) + (w.name ? ` · \u2068${esc(w.name)}\u2069` : ''));
 function winState(w){   // a window that has reset since the reading: the old percentage no longer holds
   const over = !!w.resetsAt && Date.parse(w.resetsAt) <= Date.now(), pct = over ? 0 : w.pct;
   return {over, pct, sev: pct >= 90 ? 'crit' : pct >= 75 ? 'warn' : ''};
@@ -392,9 +409,9 @@ function tips(l){
         out.push([w.pct >= 80 ? 'crit' : 'warn', `با سرعت فعلی حدود ساعت ${tf.format(new Date(now + hitIn))} به سقف ${winLen(w.minutes)} می‌رسید، ${dur(left - hitIn)} پیش از ریست. کار سنگین را بگذارید برای بعد از ${tf.format(reset)}.`]);
     } else if (w.kind === 'weekly_all' || !w.group) {
       const q = w.group ? 'سهمیه هفتگی' : `سهمیه ${limitName(w)}`;
-      const days = left / 864e5, hitIn = (100 - w.pct) / (w.pct / (span(w) * frac));   // local linear pace estimate (claude.ai's "Your usage" note isn't in the usage API)
+      const days = left / 864e5, perDay = (100 - w.pct) / Math.max(days, 1), hitIn = (100 - w.pct) / (w.pct / (span(w) * frac));   // local linear pace estimate (claude.ai's "Your usage" note isn't in the usage API)
       if (w.pct >= 25 && hitIn < left)
-        out.push([w.pct >= 90 ? 'crit' : 'warn', `حواستان باشد: با سرعت فعلی ${q} ${when(now + hitIn)} تمام می‌شود، ${dur(left - hitIn)} پیش از ریست (${when(reset)}). تا ریست روزی حدود ${fa((100 - w.pct) / Math.max(days, 1))}٪ مصرف کنید.`]);
+        out.push([w.pct >= 90 ? 'crit' : 'warn', `حواستان باشد: با سرعت فعلی ${q} ${when(now + hitIn)} تمام می‌شود، ${dur(left - hitIn)} پیش از ریست (${when(reset)}).${perDay >= 1 ? ` تا ریست روزی حدود ${fa(perDay)}٪ مصرف کنید.` : ''}`]);
       else if (days < 1.5 && w.pct < 60)
         out.push(['good', `تا ریست ${q} ${dur(left)} مانده و ${fa(100 - w.pct)}٪ آن استفاده نشده؛ وقت کارهای سنگین است.`]);
       else if (hitIn >= left)
@@ -413,13 +430,13 @@ function historyCard(o, l){
   const claude = st.src === 'claude', wins = l.windows || [];
   const lines = claude ? [['۵ ساعته', 'var(--s2)'], ['هفتگی', 'var(--s1)']] : wins.map((w, i) => [limitName(w), `var(--s${i + 1})`]);
   const rows = claude ? o.usage : o.usage.map(([t, p]) => [t, ...wins.map(w => p[w.kind])]).filter(r => r.slice(1).some(v => v != null));
-  return `<div class="card mt"><h3 style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">تاریخچه درصد محدودیت‌ها <span class="key">${lines.map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('')}</span></h3>${usageChart(rows, lines)}<div class="small muted">${claude
+  return `<div class="card mt"><h3 class="split">تاریخچه درصد محدودیت‌ها <span class="key">${lines.map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('')}</span></h3>${usageChart(rows, lines)}<div class="small muted">${claude
     ? 'از نمونه‌های اپ دسکتاپ Claude، حدود هر ۱۵ دقیقه وقتی باز است؛ جایی که اپ بسته بوده، خط از نمونه پیش به نمونه بعد کشیده شده'
     : `نمونه‌ها هنگام مصرف حدود هر ۵ دقیقه و در بیکاری هر ۳۰ دقیقه، وقتی داشبورد باز یا گزارش ربات روشن است${st.src === 'codex' ? '، و پس از هر پاسخ Codex' : ''}؛ میان دو نمونه، خط کشیده شده`}</div></div>`;
 }
-// which tool has quota left now: a model group is as free as its fullest window, a tool as its freest group
-function freeCard(all){
-  const free = SRCS.map((k, i) => {
+// each tool's freest model group, most free first; a group is as free as its fullest window
+function freest(all){
+  return SRCS.map((k, i) => {
     const groups = {};
     for (const w of all[i].windows || []) {
       if (w.pct == null || k === 'claude' && !['session', 'weekly_all'].includes(w.kind)) continue;
@@ -428,11 +445,27 @@ function freeCard(all){
     }
     return Object.values(groups).sort((a, b) => b.left - a.left)[0];
   }).filter(Boolean).sort((a, b) => b.left - a.left);
+}
+// which tool has quota left now
+function freeCard(all){
+  const free = freest(all);
   if (!free.length) return '';
   const top = free[0], soon = free.filter(f => f.w.resetsAt).sort((a, b) => Date.parse(a.w.resetsAt) - Date.parse(b.w.resetsAt))[0];
   return `<div class="card mt"><h3>الان با کدام ابزار کار کنم؟</h3>
     <div>${top.left >= 5 ? `<b>${SRC[top.k][0]}</b> بیشترین سهمیه خالی را دارد: ${fa(top.left)}٪.` : `سهمیه همه ابزارها تقریباً پر است${soon ? `؛ زودترین ریست: ${SRC[soon.k][0]}، ${near(soon.w.resetsAt)}` : ''}.`}</div>
     <table class="mt"><tr><th>ابزار</th><th>سهمیه خالی</th><th>تنگ‌ترین محدودیت</th><th>ریست</th></tr>${free.map(f => `<tr><td>${SRC[f.k][0]}</td><td>${fa(f.left)}٪</td><td>${limitName(f.w)}</td><td>${f.w.resetsAt && !winState(f.w).over ? near(f.w.resetsAt) : '—'}</td></tr>`).join('')}</table></div>`;
+}
+const noLimit = l => l.error ? `<span class="small" style="color:var(--crit)">${esc(l.error)}</span>` : `<span class="small muted">${l.busy ? 'در حال گرفتن لیمیت…' : 'لیمیتی گزارش نشده'}</span>`;
+// the tools not chosen, one line each with the window freest() picks (the rest on hover); a click shows that tool
+function otherTools(all){
+  const free = freest(all);
+  return `<div class="grid g2 mt">${SRCS.map((k, i) => {
+    if (k === st.src) return '';
+    const l = all[i], f = free.find(x => x.k === k), s = f && winState(f.w);
+    const tip = [...(l.windows || []).filter(w => w.pct != null).map(w => `${limitName(w)}: ${fa(winState(w).pct, 1)}٪`), esc(l.stale)].filter(Boolean).join('\n');
+    return `<button class="card other" data-src="${k}" data-tip="${tip}"><b>${SRC[k][0]}</b>${l.stale ? '<span class="small" style="color:var(--warn-ink)">⚠</span>' : ''}${f ? `<span class="meter"><i class="${s.sev}" style="width:${Math.min(100, s.pct)}%"></i></span><b>${fa(s.pct, 1)}٪</b>
+      <span class="small muted">${f.w.resetsAt && !s.over ? 'ریست: ' + near(f.w.resetsAt) : limitName(f.w)}</span>` : noLimit(l)}</button>`;
+  }).join('')}</div>`;
 }
 // every tool's limits side by side; a click shows that tool
 function toolCards(all){
@@ -443,9 +476,8 @@ function toolCards(all){
       return `<div class="row"><span>${limitName(w)}</span><b>${fa(pct, 1)}٪</b></div>
         <div class="meter"><i class="${sev}" style="width:${Math.min(100, pct)}%"></i></div>
         <div class="small muted" style="margin-bottom:8px">${over ? 'ریست شد؛ منتظر عدد تازه' : w.resetsAt ? 'ریست: ' + near(w.resetsAt) : 'ریست هنوز معلوم نیست'}</div>`; }).join('');
-    const none = l.error ? `<div class="small" style="color:var(--crit)">${esc(l.error)}</div>` : `<div class="small muted">${l.busy ? 'در حال گرفتن لیمیت…' : 'لیمیتی گزارش نشده'}</div>`;
-    return `<button class="card tool ${k === st.src ? 'on' : ''}" data-src="${k}"><h3><span>${SRC[k][0]}${l.plan ? ` <span class="tag ltr">${esc(l.plan)}</span>` : ''}</span>
-      <span class="small ${l.stale ? '' : 'muted'}" ${l.stale ? `style="color:var(--warn)" data-tip="${esc(l.stale)}"` : ''}>${l.stale ? '⚠ ' : ''}${l.at ? ago(l.at) : ''}</span></h3>${rows || none}</button>`;
+    return `<button class="card tool" data-src="${k}"><h3><span>${SRC[k][0]}${l.plan ? ` <span class="tag ltr">${esc(l.plan)}</span>` : ''}</span>
+      <span class="small ${l.stale ? '' : 'muted'}" ${l.stale ? `style="color:var(--warn-ink)" data-tip="${esc(l.stale)}"` : ''}>${l.stale ? '⚠ ' : ''}${l.at ? ago(l.at) : ''}</span></h3>${rows || noLimit(l)}</button>`;
   }).join('')}</div>`;
 }
 function limitCards(l){
@@ -453,8 +485,10 @@ function limitCards(l){
   const local = b.active ? `<div class="small muted">برآورد محلی: ${tok(b.total)} توکن · ${usd(b.cost)} · ${tok(b.burnPerMin)} در دقیقه</div>` : '';
   if (l.error) return `<div class="card"><h3>محدودیت‌های پلن</h3><div class="small" style="color:var(--crit)">${esc(l.error)}${l.retryAt ? ' · تلاش دوباره ساعت ' + tf.format(new Date(l.retryAt)) : ''}</div>${local}</div>`;
   // an old reading (expired login, server limiting) is flagged on every card, not only on hover
-  const stale = l.stale ? `<div class="small" style="color:var(--warn)" data-tip="${esc(l.stale)}">⚠ عدد ${ago(l.at)} است${l.retryAt ? ' · تلاش دوباره ساعت ' + tf.format(new Date(l.retryAt)) : ''}</div>` : '';
-  return l.windows.filter(w => w.pct != null).map(w => {
+  const stale = l.stale ? `<div class="small" style="color:var(--warn-ink)" data-tip="${esc(l.stale)}">⚠ عدد ${ago(l.at)} است${l.retryAt ? ' · تلاش دوباره ساعت ' + tf.format(new Date(l.retryAt)) : ''}</div>` : '';
+  const wins = (l.windows || []).filter(w => w.pct != null);
+  if (!wins.length) return `<div class="card"><h3>محدودیت‌های پلن</h3>${noLimit(l)}</div>`;
+  return wins.map(w => {
     const left = new Date(w.resetsAt) - Date.now(), {over, sev} = winState(w);
     if (over) return `<div class="card stat lim"><h3>${limitName(w)}</h3>
       <div class="v">۰٪</div><div class="meter"><i style="width:0"></i></div>
@@ -596,6 +630,12 @@ V.analysis = async () => {
   <div class="grid g2 mt">${promptCard(a)}${errorsCard(a)}</div>`;
 };
 
+function dailyCard(days){   // one chart, a switch between cost and tokens
+  const cost = st.daily !== 'tokens', axTok = v => tok(v).replace('\u00a0میلیارد','B').replace('\u00a0میلیون','M').replace('\u00a0هزار','K');
+  const b = (k, on, l) => `<button data-m="${k}" class="${on ? 'on' : ''}" aria-pressed="${on}">${l}</button>`;
+  return `<div class="card mt" id="daily"><h3 class="split">مصرف روزانه <span class="seg">${b('cost', cost, 'هزینه')}${b('tokens', !cost, 'توکن')}</span></h3>
+    ${barChart(days.map(d => ({v: cost ? d.cost : d.tokens, label: df.format(isoDate(d.day)), tip: `${df.format(isoDate(d.day))}\n${usd(d.cost)}\n${tok(d.tokens)} توکن`})), cost ? axUsd : axTok, Infinity)}</div>`;
+}
 V.overview = async () => {
   const [o, ...all] = await Promise.all([api('/api/overview?' + rq()), ...SRCS.map(k => api('/api/limits?src=' + k).catch(e => ({error: e.message})))]);
   const l = all[SRCS.indexOf(st.src)] || {}, claude = st.src === 'claude';
@@ -606,13 +646,12 @@ V.overview = async () => {
   const r = o.range, cacheRate = r.total ? r.cacheRead / r.total * 100 : 0;
   const oneDay = st.days === 't' || st.days === 'c' && st.from && st.from === st.to;   // a daily chart of one bar says nothing
   const tipColor = {crit:'var(--crit)', warn:'var(--warn)', info:'var(--s1)', good:'var(--good)'};
-  if (claude && st.tab === 'overview') {   // where the limits came from and how old; a failed read says so, the reason on hover
-    const src = {statusline:'از Claude Code', app:'از اپ Claude', api:'از سرور Anthropic'}[l.source] || 'آخرین داده';
-    $('#updated').textContent = l.at ? `محدودیت‌ها ${src} · ${ago(l.at)}${l.stale && l.retryAt ? ' · تلاش دوباره ساعت ' + tf.format(new Date(l.retryAt)) : ''}` : '';
+  if (st.src !== 'all' && st.tab === 'overview') {   // the plan (when it has no card), where the limits came from and how old; a failed read says so, the reason on hover
+    const src = claude ? {statusline:' از Claude Code', app:' از اپ Claude', api:' از سرور Anthropic'}[l.source] || ' آخرین داده' : '';
+    $('#updated').textContent = (l.plan && !l.renewsAt ? `پلن ${l.plan} · ` : '') + (l.at ? `محدودیت‌ها${src} · ${ago(l.at)}${l.stale && l.retryAt ? ' · تلاش دوباره ساعت ' + tf.format(new Date(l.retryAt)) : ''}` : '');
     $('#updated').dataset.tip = l.stale || {statusline:'همان عددی که Claude Code پس از آخرین پاسخ گرفت؛ بدون درخواست به سرور',
       app:'همان عددی که اپ دسکتاپ Claude در بخش مصرف نشان می‌دهد (حدود هر ۱۵ دقیقه)؛ بدون درخواست به سرور'}[l.source] || '';
   }
-  const axTok = v => tok(v).replace(' میلیارد','B').replace(' میلیون','M').replace(' هزار','K');
   const adv = o.models.filter(m => m.advisor), advSum = k => adv.reduce((a, m) => a + m[k], 0), advModel = o.defaults?.advisorModel;
   if (claude && st.tab === 'overview') {
     const chip = $('#adv'), state = `مشاور ${advModel ? 'روشن' : 'خاموش'}`;
@@ -623,29 +662,29 @@ V.overview = async () => {
       `مدل پیش‌فرض: ${o.defaults.model || 'حساب'}`,
       adv.length ? `در این بازه: ${fa(advSum('calls'))} فراخوانی · ${tok(advSum('total'))} توکن · ${usd(advSum('cost'))} (${fa(r.cost ? advSum('cost') / r.cost * 100 : 0, 1)}٪ هزینه)` : 'در این بازه فراخوانی مشاور نبوده'].join('\n');
   }
+  const advice = `<div class="card"><h3>پیشنهادها</h3><ul class="tips">${tips(l).map(([k, t]) => `<li><span class="dot" style="background:${tipColor[k]}"></span><span>${t}</span></li>`).join('')}</ul></div>`;
+  const lone = !l.renewsAt && (l.windows || []).filter(w => w.pct != null).length < 2;   // a single card shares its row with the advice
   return `
-  ${SRCS.length > 1 ? toolCards(all) : ''}
-  ${st.src === 'all' ? freeCard(all) : `<div class="grid g2s mt">${limitCards(l)}${planCard(l)}</div>
-  ${historyCard(o, l)}
-  <div class="card mt"><h3>پیشنهادها${l.plan && !l.renewsAt ? ` <span class="tag">${esc(l.plan)}</span>` : ''}</h3><ul class="tips">${tips(l).map(([k, t]) => `<li><span class="dot" style="background:${tipColor[k]}"></span><span>${t}</span></li>`).join('')}</ul></div>`}
+  ${st.src === 'all' ? toolCards(all) + freeCard(all) : `<div class="grid ${lone ? 'duo' : 'g2s'}">${limitCards(l)}${planCard(l)}${lone ? advice : ''}</div>
+  ${SRCS.length > 1 ? otherTools(all) : ''}
+  ${lone ? '' : `<div class="mt">${advice}</div>`}
+  ${historyCard(o, l)}`}
   <div class="grid g4 mt">
     ${stat(usd(r.cost), 'هزینه تخمینی (به قیمت API)', `${fa(r.calls)} فراخوانی مدل`)}
     ${stat(tok(r.total), 'توکن کل', `خروجی: ${tok(r.output)}`)}
     ${stat(fa(o.sessions), 'نشست', `${fa(o.turns)} پیام شما`)}
     ${stat(fa(o.projects), 'پروژه', o.firstDate ? 'از ' + when(o.firstDate) : '')}
   </div>
-  ${oneDay ? '' : `<div class="grid g2 mt">
-    <div class="card"><h3>هزینه روزانه</h3>${barChart(o.daily.map(d => ({v:d.cost, label:df.format(isoDate(d.day)), tip:`${df.format(isoDate(d.day))}\n${usd(d.cost)}\n${tok(d.tokens)} توکن`})), axUsd)}</div>
-    <div class="card"><h3>توکن روزانه</h3>${barChart(o.daily.map(d => ({v:d.tokens, label:df.format(isoDate(d.day)), tip:`${df.format(isoDate(d.day))}\n${tok(d.tokens)} توکن\n${usd(d.cost)}`})), axTok)}</div>
-  </div>`}
+  ${oneDay ? '' : dailyCard(V._daily = o.daily)}
   <div class="grid g2 mt">
     <div class="card"><h3>نقشه فعالیت (فراخوانی مدل در هر ساعت)</h3>${heatmap(o.heat)}</div>
     ${o.bySource ? `<div class="card"><h3>سهم هر ابزار از هزینه</h3>${hbars(SRCS.map(k => ({n:SRC[k][0], v:o.bySource[k].cost, txt:usd(o.bySource[k].cost), tip:`${SRC[k][0]}\n${usd(o.bySource[k].cost)}\n${tok(o.bySource[k].total)} توکن\n${fa(o.bySource[k].calls)} فراخوانی`})))}</div>` : ''}
     ${o.tools.length ? `<div class="card"><h3>پرکاربردترین ابزارها</h3>${hbars(o.tools.slice(0, 10).map(([n,v]) => ({n, v})))}</div>` : ''}
   </div>
   <div class="grid g2 mt">
-    <div class="card"><h3>مدل‌ها (سهم توکن)</h3>${hbars(o.models.map(m => ({n:m.model + (m.advisor ? ':adv' : ''), label:modelName(m.model) + (m.advisor ? ' · مشاور' : ''), v:m.total, c:modelColor(m.model), txt:usd(m.cost) + (m.known?'':' ؟'), tip:`${m.model}\n${tok(m.total)} توکن\n${usd(m.cost)}\n${fa(m.calls)} فراخوانی`})))}
-      <table class="mt"><tr><th>مدل</th><th>درخواست</th><th>توکن</th><th>هزینه</th></tr>${o.models.map(m => `<tr><td>${esc(modelName(m.model))}${advTag(m)}</td><td>${fa(m.calls)}</td><td>${tok(m.total)}</td><td>${usd(m.cost)}</td></tr>`).join('')}</table>
+    <div class="card"><h3>مدل‌ها</h3><table><tr><th>مدل</th><th class="wide" style="width:30%">سهم توکن</th><th>توکن</th><th>درخواست</th><th>هزینه</th></tr>${o.models.map(m => {
+        const share = r.total ? m.total / r.total * 100 : 0;
+        return `<tr><td title="${esc(m.model)}">${esc(modelName(m.model))}${advTag(m)}</td><td class="wide" data-tip="${fa(share, 1)}٪ توکن‌ها"><div class="meter"><i style="width:${share}%;background:${modelColor(m.model)}"></i></div></td><td>${tok(m.total)}</td><td>${fa(m.calls)}</td><td>${usd(m.cost)}${m.known ? '' : ' ؟'}</td></tr>`; }).join('')}</table>
       ${o.models.some(m=>!m.known)?'<div class="small muted mt">؟ = قیمت این مدل در pricing.json نیست</div>':''}</div>
     <div class="card"><h3>ترکیب توکن‌ها</h3>
       ${hbars([['خواندن از کش',r.cacheRead],['نوشتن در کش',r.cacheWrite],['خروجی',r.output],['ورودی',r.input]].map(([n,v]) => ({n, v, txt:tok(v), tip:`${n}\n${fa(v)} توکن`})))}
@@ -663,6 +702,10 @@ V.overview = async () => {
       <dt>میانگین هزینه هر پیام</dt><dd>${usd(o.turns ? r.cost / o.turns : 0)}</dd></dl></div>
   </div>`;
 };
+V.overview.after = () => document.querySelectorAll('#daily button').forEach(b => b.onclick = () => {
+  st.daily = b.dataset.m; save();
+  $('#daily').outerHTML = dailyCard(V._daily); V.overview.after(); $('#daily .on').focus();
+});
 V.projects = async () => {
   const rows = await api('/api/projects?' + rq());
   const {k, dir} = st.psort, text = k === 'name' || k === 'last';   // every project arrives, so sorting here is enough
@@ -891,14 +934,14 @@ function bindSort(key, textKeys){
     save(); render(true);
   });
 }
-function bindRows(rows, fn){ document.querySelectorAll('tr.click').forEach(tr => tr.onclick = () => fn(rows[+tr.dataset.i])); }
+function bindRows(rows, fn){ document.querySelectorAll('tr.click').forEach(tr => { tr.onclick = () => fn(rows[+tr.dataset.i]); tr.onkeydown = e => { if (e.key === 'Enter') tr.onclick(); }; }); }
 let SRCS = ['claude'];   // the tools found on this PC
 function setSrc(k){ st.src = k; st.project = st.q = ''; fitSrc(); paintSrc(); paintRange(); go(st.tab); }
 function paintSrc(){
-  $('#srcDir').textContent = 'داده‌های محلی ' + SRC[st.src][1];
+  $('#srcDir').innerHTML = `داده‌های محلی <bdi dir="ltr">${SRC[st.src][1]}</bdi>`;
   document.querySelectorAll('.src').forEach(el => {
     el.style.display = SRCS.length > 1 ? '' : 'none';
-    el.innerHTML = ['all', ...SRCS].map(k => `<button data-src="${k}" class="${k === st.src ? 'on' : ''}">${SRC[k][0]}</button>`).join('');
+    el.innerHTML = ['all', ...SRCS].map(k => `<button data-src="${k}" class="${k === st.src ? 'on' : ''}" aria-pressed="${k === st.src}">${SRC[k][0]}</button>`).join('');
   });
   $('#nav').querySelectorAll('button[data-t]').forEach(b => b.style.display = st.src === 'claude' || OTHER_TABS.includes(b.dataset.t) ? '' : 'none');
   $('#range').querySelector('[data-d=p]').style.display = st.src === 'claude' ? '' : 'none';
@@ -908,17 +951,20 @@ function go(tab){ st.tab = tab; st.session = null; save(); render(); }
 let drawn = 0;
 async function render(keepFocus){
   const n = ++drawn;   // a slower, older render must not overwrite a newer one
-  $('#nav').querySelectorAll('button[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === st.tab));
-  $('#title').textContent = TABS.find(t => t[0] === st.tab)[1];
+  $('#nav').querySelectorAll('button[data-t]').forEach(b => { const on = b.dataset.t === st.tab; b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false'); });
+  $('#title').textContent = TABS.find(t => t[0] === st.tab)[1] + (SRCS.length > 1 && st.src !== 'all' ? ' · ' + SRC[st.src][0] : '');
   if (!keepFocus) $('#updated').textContent = '';
   if (st.tab !== 'overview' || st.src !== 'claude') $('#adv').textContent = '';
   const ranged = ['overview','projects','skills'].includes(st.tab);
-  $('#range').style.visibility = ranged ? 'visible' : 'hidden';
+  $('#range').classList.toggle('off', !ranged);
   $('#custom').style.display = ranged && st.days === 'c' ? '' : 'none';
   const focus = keepFocus && document.activeElement?.id, pos = focus && document.activeElement.selectionStart;
-  if (!keepFocus) $('#view').innerHTML = '<div class="empty">در حال خواندن…</div>';
-  try { const html = await V[st.tab](); if (n !== drawn) return; $('#view').innerHTML = html; V[st.tab].after?.(); }
-  catch (e) { if (n === drawn) $('#view').innerHTML = `<div class="card empty">خطا: ${esc(e.message)}</div>`; }
+  // another tool or range on the same tab keeps the page (dimmed) and its scroll until the new one is ready
+  const view = $('#view'), same = view.dataset.tab === st.tab && !st.session;
+  if (!keepFocus) { if (same) view.ariaBusy = 'true'; else view.innerHTML = '<div class="empty">در حال خواندن…</div>'; }
+  try { const html = await V[st.tab](); if (n !== drawn) return; view.innerHTML = html; view.dataset.tab = st.session ? '' : st.tab; V[st.tab].after?.(); }
+  catch (e) { if (n === drawn) view.innerHTML = `<div class="card empty">خطا: ${esc(e.message)}</div>`; }
+  if (n === drawn) view.ariaBusy = 'false';
   if (focus && $('#' + focus)) { const el = $('#' + focus); el.focus(); el.setSelectionRange?.(pos, pos); }
 }
 $('#nav').insertAdjacentHTML('beforeend', TABS.map(([k,l]) => `<button data-t="${k}" title="${l}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${TAB_UI[k][0]}"/></svg><span class="l">${l}</span><span class="s">${TAB_UI[k][1]}</span></button>`).join(''));
@@ -932,7 +978,7 @@ $('#range').onclick = e => {
   save(); paintRange(); render();
 };
 const paintRange = () => {
-  $('#range').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.d === String(st.days)));
+  $('#range').querySelectorAll('button').forEach(b => { const on = b.dataset.d === String(st.days); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   if (st.from) { $('#jfrom').value = jstr(isoDate(st.from)); $('#jto').value = jstr(isoDate(st.to)); }
 };
 function applyCustom(){
