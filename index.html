@@ -263,7 +263,7 @@ const df = new Intl.DateTimeFormat('fa-IR', {month:'short', day:'numeric'});
 const tf = new Intl.DateTimeFormat('fa-IR', {hour:'2-digit', minute:'2-digit'});
 const when = s => s ? dtf.format(new Date(s)) : '—';
 // like when(), but today and tomorrow are named instead of dated
-function near(s){
+function resetWhen(s){
   const days = s ? Math.round((new Date(s).setHours(0,0,0,0) - new Date().setHours(0,0,0,0)) / 864e5) : -1;
   return days === 0 || days === 1 ? `${days ? 'فردا' : 'امروز'} ساعت ${tf.format(new Date(s))}` : when(s);
 }
@@ -452,8 +452,8 @@ function freeCard(all){
   if (!free.length) return '';
   const top = free[0], soon = free.filter(f => f.w.resetsAt).sort((a, b) => Date.parse(a.w.resetsAt) - Date.parse(b.w.resetsAt))[0];
   return `<div class="card mt"><h3>الان با کدام ابزار کار کنم؟</h3>
-    <div>${top.left >= 5 ? `<b>${SRC[top.k][0]}</b> بیشترین سهمیه خالی را دارد: ${fa(top.left)}٪.` : `سهمیه همه ابزارها تقریباً پر است${soon ? `؛ زودترین ریست: ${SRC[soon.k][0]}، ${near(soon.w.resetsAt)}` : ''}.`}</div>
-    <table class="mt"><tr><th>ابزار</th><th>سهمیه خالی</th><th>تنگ‌ترین محدودیت</th><th>ریست</th></tr>${free.map(f => `<tr><td>${SRC[f.k][0]}</td><td>${fa(f.left)}٪</td><td>${limitName(f.w)}</td><td>${f.w.resetsAt && !winState(f.w).over ? near(f.w.resetsAt) : '—'}</td></tr>`).join('')}</table></div>`;
+    <div>${top.left >= 5 ? `<b>${SRC[top.k][0]}</b> بیشترین سهمیه خالی را دارد: ${fa(top.left)}٪.` : `سهمیه همه ابزارها تقریباً پر است${soon ? `؛ زودترین ریست: ${SRC[soon.k][0]}، ${resetWhen(soon.w.resetsAt)}` : ''}.`}</div>
+    <table class="mt"><tr><th>ابزار</th><th>سهمیه خالی</th><th>تنگ‌ترین محدودیت</th><th>ریست</th></tr>${free.map(f => `<tr><td>${SRC[f.k][0]}</td><td>${fa(f.left)}٪</td><td>${limitName(f.w)}</td><td>${f.w.resetsAt && !winState(f.w).over ? resetWhen(f.w.resetsAt) : '—'}</td></tr>`).join('')}</table></div>`;
 }
 const noLimit = l => l.error ? `<span class="small" style="color:var(--crit)">${esc(l.error)}</span>` : `<span class="small muted">${l.busy ? 'در حال گرفتن لیمیت…' : 'لیمیتی گزارش نشده'}</span>`;
 // the tools not chosen, one line each with the window freest() picks (the rest on hover); a click shows that tool
@@ -464,7 +464,7 @@ function otherTools(all){
     const l = all[i], f = free.find(x => x.k === k), s = f && winState(f.w);
     const tip = [...(l.windows || []).filter(w => w.pct != null).map(w => `${limitName(w)}: ${fa(winState(w).pct, 1)}٪`), esc(l.stale)].filter(Boolean).join('\n');
     return `<button class="card other" data-src="${k}" data-tip="${tip}"><b>${SRC[k][0]}</b>${l.stale ? '<span class="small" style="color:var(--warn-ink)">⚠</span>' : ''}${f ? `<span class="meter"><i class="${s.sev}" style="width:${Math.min(100, s.pct)}%"></i></span><b>${fa(s.pct, 1)}٪</b>
-      <span class="small muted">${f.w.resetsAt && !s.over ? 'ریست: ' + near(f.w.resetsAt) : limitName(f.w)}</span>` : noLimit(l)}</button>`;
+      <span class="small muted">${f.w.resetsAt && !s.over ? 'ریست: ' + resetWhen(f.w.resetsAt) : limitName(f.w)}</span>` : noLimit(l)}</button>`;
   }).join('')}</div>`;
 }
 // every tool's limits side by side; a click shows that tool
@@ -475,7 +475,7 @@ function toolCards(all){
       const {over, pct, sev} = winState(w);
       return `<div class="row"><span>${limitName(w)}</span><b>${fa(pct, 1)}٪</b></div>
         <div class="meter"><i class="${sev}" style="width:${Math.min(100, pct)}%"></i></div>
-        <div class="small muted" style="margin-bottom:8px">${over ? 'ریست شد؛ منتظر عدد تازه' : w.resetsAt ? 'ریست: ' + near(w.resetsAt) : 'ریست هنوز معلوم نیست'}</div>`; }).join('');
+        <div class="small muted" style="margin-bottom:8px">${over ? 'ریست شد؛ منتظر عدد تازه' : w.resetsAt ? 'ریست: ' + resetWhen(w.resetsAt) : 'ریست هنوز معلوم نیست'}</div>`; }).join('');
     return `<button class="card tool" data-src="${k}"><h3><span>${SRC[k][0]}${l.plan ? ` <span class="tag ltr">${esc(l.plan)}</span>` : ''}</span>
       <span class="small ${l.stale ? '' : 'muted'}" ${l.stale ? `style="color:var(--warn-ink)" data-tip="${esc(l.stale)}"` : ''}>${l.stale ? '⚠ ' : ''}${l.at ? ago(l.at) : ''}</span></h3>${rows || noLimit(l)}</button>`;
   }).join('')}</div>`;
@@ -492,7 +492,7 @@ function limitCards(l){
     const left = new Date(w.resetsAt) - Date.now(), {over, sev} = winState(w);
     if (over) return `<div class="card stat lim"><h3>${limitName(w)}</h3>
       <div class="v">۰٪</div><div class="meter"><i style="width:0"></i></div>
-      <div class="small">ریست شد ${near(w.resetsAt)}</div><div class="small muted">منتظر عدد تازه</div>${stale}
+      <div class="small">ریست شد ${resetWhen(w.resetsAt)}</div><div class="small muted">منتظر عدد تازه</div>${stale}
       ${w.group === 'session' ? local : ''}</div>`;
     const at = Math.min(100, Math.max(0, 100 - left / span(w) * 100));
     // any lead over elapsed time is 'fast', the same condition under which tips() predicts running out
@@ -502,7 +502,7 @@ function limitCards(l){
       <div class="v">${fa(w.pct, 1)}٪</div>
       <div class="meter" data-tip="نوار: سهمیه مصرف‌شده (${fa(w.pct)}٪)${w.resetsAt ? `\nخط: زمان سپری‌شده (${fa(at)}٪)\nنوار جلوتر از خط = خطر تمام شدن پیش از ریست` : ''}"><i class="${sev}" style="width:${Math.min(100, w.pct)}%"></i>${w.resetsAt ? `<b style="--at:${at}%"></b>` : ''}</div>
       ${w.resetsAt ? `<div class="small">${pace} · ${fa(at)}٪ زمان گذشته</div>` : ''}
-      <div class="small">ریست: ${w.resetsAt ? near(w.resetsAt) : 'هنوز معلوم نیست'}</div>${w.resetsAt ? `<div class="small muted">${dur(left)} دیگر</div>` : ''}${stale}
+      <div class="small">ریست: ${w.resetsAt ? resetWhen(w.resetsAt) : 'هنوز معلوم نیست'}</div>${w.resetsAt ? `<div class="small muted">${dur(left)} دیگر</div>` : ''}${stale}
       ${w.group === 'session' ? local : ''}</div>`;
   }).join('');
 }
@@ -529,7 +529,7 @@ function planCard(l){
     <div class="due">
       <div class="ring" style="--at:${passed}%" data-tip="روز ${fa(Math.floor((now - start) / day) + 1)} از ${fa(Math.round((end - start) / day))}\nحلقه رنگی: ${fa(passed)}٪ دوره گذشته">
         <b>${fa(Math.floor(left >= day ? left / day : left / 36e5))}</b><span class="small muted">${left >= day ? 'روز' : 'ساعت'} مانده</span></div>
-      <div><div class="small">تمدید بعدی: ${near(l.renewsAt)}</div><div class="small muted">${dur(left)} دیگر</div></div>
+      <div><div class="small">تمدید بعدی: ${resetWhen(l.renewsAt)}</div><div class="small muted">${dur(left)} دیگر</div></div>
     </div></div>`;
 }
 
