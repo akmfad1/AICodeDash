@@ -136,6 +136,7 @@ select.set{min-width:140px;padding:2px 10px}
 .chat .assistant{background:var(--surface-2)}
 .chat .tool{padding:2px 12px;margin:2px 0;color:var(--ink-2);font-size:12px}
 .chat .tool b{font-weight:500;color:var(--ink)}
+.chat.notools .tool{display:none}
 .chat .error{border:1px solid var(--crit);font-size:12px}
 pre{white-space:pre-wrap;word-break:break-word;background:var(--surface-2);padding:12px;border-radius:8px;max-height:480px;overflow:auto;font:12px/1.6 Consolas,monospace;direction:ltr;text-align:left}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-inline-end:6px}
@@ -185,6 +186,7 @@ pre{white-space:pre-wrap;word-break:break-word;background:var(--surface-2);paddi
     <div class="bar">
       <h2 id="title"></h2>
       <span class="muted small" id="updated"></span>
+      <button class="back" id="refLim" title="تازه‌سازی لیمیت‌ها" aria-label="تازه‌سازی لیمیت‌ها" style="display:none">↻</button>
       <span id="adv"></span>
       <div class="seg" id="range"></div>
       <span class="custom" id="custom">از <input id="jfrom" placeholder="۱۴۰۵/۰۹/۰۱" inputmode="numeric"> تا <input id="jto" placeholder="۱۴۰۵/۰۹/۳۰" inputmode="numeric"> <button class="back" id="japply">اعمال</button></span>
@@ -210,23 +212,26 @@ const TAB_UI = {
   config:   ['M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4', 'تنظیمات'],
   live:     ['M3 12h4l3-8 4 16 3-8h4', 'زنده'],
 };
-// the tools shown: name, where its data is; the tabs in OTHER_TABS work for every tool and for all of them together
+// the tools shown: name, where its data is; ALL_TABS work in "all" mode, every tab works for each single tool
 const SRC = {all: ['همه', 'همه ابزارها'], claude: ['Claude', '~/.claude'], codex: ['Codex', '~/.codex'], antigravity: ['Antigravity', '~/.gemini']};
-const OTHER_TABS = ['overview', 'analysis', 'projects', 'sessions', 'live'];
+const ALL_TABS = ['overview', 'analysis', 'projects', 'sessions', 'live'];
 const RANGES = [['t','امروز'],[7,'۷ روز'],[30,'۳۰ روز'],[90,'۹۰ روز'],[0,'همه'],['p','دوره پلن'],['c','دلخواه']];
-const MODEL_ORDER = ['opus','fable','sonnet','haiku','mythos','gpt','gemini'];
+const MODEL_COLORS = [
+  ['opus', 1], ['fable', 2], ['sonnet', 3], ['haiku', 4], ['mythos', 5],
+  ['astra', 2], ['sol', 1], ['terra', 3], ['luna', 6], ['codex', 4], ['gpt', 6],
+  ['neon', 7], ['hydrogen', 1], ['flash', 3], ['gemini', 7],
+];
 const st = {src:'claude', tab:'overview', days:30, project:'', q:'', live:null, sort:{k:'last', dir:'desc'}, psort:{k:'cost', dir:'desc'}};
 try { Object.assign(st, JSON.parse(localStorage.getItem('cd') || '{}')); } catch {}
 if (!SRC[st.src]) st.src = 'claude';
-function fitSrc(){   // what only Claude Code has gives way when another tool is shown
-  if (st.src === 'claude') return;
-  if (!OTHER_TABS.includes(st.tab)) st.tab = 'overview';
-  if (st.days === 'p') st.days = 30;
+function fitSrc(){   // tabs that only make sense for a single tool give way in "all" mode
+  if (st.src === 'all' && !ALL_TABS.includes(st.tab)) st.tab = 'overview';
+  if (st.src !== 'claude' && st.days === 'p') st.days = 30;
 }
 if (!TABS.some(t => t[0] === st.tab)) st.tab = 'overview';
 fitSrc();
 const $ = s => document.querySelector(s);
-const save = () => { try { localStorage.setItem('cd', JSON.stringify({src:st.src, tab:st.tab, days:st.days, from:st.from, to:st.to, theme:st.theme, runDir:st.runDir, sort:st.sort, psort:st.psort, daily:st.daily})); } catch {} };
+const save = () => { try { localStorage.setItem('cd', JSON.stringify({src:st.src, tab:st.tab, days:st.days, from:st.from, to:st.to, theme:st.theme, runDir:st.runDir, sort:st.sort, psort:st.psort, daily:st.daily, hideTools:st.hideTools})); } catch {} };
 const rq = () => 'src=' + st.src + '&' + period();
 const period = () => st.days === 'p' ? 'period=plan' : st.days === 't' ? `from=${iso(new Date())}&to=${iso(new Date())}` : st.days === 'c' && st.from && st.to ? `from=${st.from}&to=${st.to}` : `days=${st.days === 'c' ? 30 : st.days}`;
 
@@ -278,9 +283,10 @@ function ago(s){
 const short = (s, n=70) => { s = String(s||''); return s.length > n ? s.slice(0,n) + '…' : s; };
 function modelName(m){ return m.replace(/^claude-/,'').replace(/^(gemini|gpt)-(\d+)-(\d+)/,'$1-$2.$3').replace(/-(\d+)-(\d+)$/,' $1.$2').replace(/-(\d+)$/,' $1'); }
 function modelColor(m){
-  const i = MODEL_ORDER.findIndex(k => m.includes(k));
-  return `var(--s${i < 0 ? 8 : i + 1})`;
+  const hit = MODEL_COLORS.find(([k]) => m.includes(k));
+  return `var(--s${hit ? hit[1] : 8})`;
 }
+const srcTag = k => k && SRC[k] ? `<span class="tag">${SRC[k][0]}</span>` : '';
 // Any host but this PC's is the Telegram mini app through the tunnel: view only, and every data request carries the
 // launch data Telegram signed (tgWebAppData in the URL hash; kept for reloads), which the server checks.
 const LOCAL = ['127.0.0.1', 'localhost'].includes(location.hostname);
@@ -419,10 +425,13 @@ function tips(l){
     }
   }
   const p = v => fa(v * 100);
-  if (s.bigCtx > .3) out.push(['warn', `${p(s.bigCtx)}٪ توکن‌های این هفته در فراخوانی‌هایی با زمینه بالای ۱۵۰ هزار توکن بوده؛ بین کارهای جدا /clear بزنید یا /compact کنید.`]);
-  if (s.heavy > .5) out.push(['info', `${p(s.heavy)}٪ هزینه این هفته با مدل‌های سنگین (Opus/Fable) بوده؛ کار ساده را با Sonnet انجام دهید (/model).`]);
-  if (s.sub > .3) out.push(['info', `${p(s.sub)}٪ توکن‌ها در زیرعامل‌ها مصرف شده؛ جست‌وجوی ساده را بدون Agent انجام دهید.`]);
-  if (s.top && s.top.share > .3) out.push(['info', `نشست «${esc(short(s.top.title, 50))}» به‌تنهایی ${p(s.top.share)}٪ مصرف این هفته را داشته.`]);
+  const heavyHint = {claude: 'مدل‌های سنگین (Opus/Fable) بوده؛ کار ساده را با Sonnet انجام دهید (/model).',
+    codex: 'مدل سنگین (Astra/Sol) بوده؛ کارهای سبک‌تر را با مدل ارزان‌تر انجام دهید.',
+    antigravity: 'مدل سنگین (Neon/Opus) بوده؛ کارهای ساده را با Hydrogen یا Flash انجام دهید.'}[st.src] || 'مدل‌های سنگین بوده.';
+  if (s.bigCtx > .3) out.push(['warn', `${p(s.bigCtx)}٪ توکن‌های این دوره در فراخوانی‌هایی با زمینه بالای ۱۵۰ هزار توکن بوده؛ ${st.src === 'claude' ? 'بین کارهای جدا /clear بزنید یا /compact کنید.' : 'برای کارهای جدا گفت‌وگوی تازه باز کنید.'}`]);
+  if (s.heavy > .5) out.push(['info', `${p(s.heavy)}٪ هزینه این دوره با ${heavyHint}`]);
+  if (s.sub > .3) out.push(['info', `${p(s.sub)}٪ توکن‌ها در زیرعامل‌ها مصرف شده؛ جست‌وجوی ساده را بدون زیرعامل انجام دهید.`]);
+  if (s.top && s.top.share > .3) out.push(['info', `نشست «${esc(short(s.top.title, 50))}» به‌تنهایی ${p(s.top.share)}٪ مصرف این دوره را داشته.`]);
   return out.length ? out : [['good', 'مصرف متعادل است؛ پیشنهاد خاصی نیست.']];
 }
 // Claude's history comes from its desktop app, the others' from their CLI and logs
@@ -539,20 +548,22 @@ const median = v => { v = [...v].sort((a, b) => a - b); const h = v.length >> 1;
 const full = s => s && s.pct >= 10 ? {tok: s.tok / s.pct * 100, cost: s.cost / s.pct * 100} : null;
 const WDAYS = ['شنبه','یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه'];
 
-// local tokens per weekly-limit window and, from the percent seen with them, what a full week holds
+// local tokens per long-limit window and, from the percent seen with them, what a full window holds
 function weeksCard(l){
   const ws = l.weeks || [];
   if (!ws.length) return '';
+  const days = Math.round(((ws[0].minutes || 10080) / 1440)), label = days === 7 ? 'هفته' : `${fa(days)} روز`;
   const fulls = ws.map(w => full(w.seen)).filter(Boolean), med = k => median(fulls.map(f => f[k]));
-  const sum = fulls.length ? `<div class="small mt">برآورد سقف یک هفته: <b>${tok(med('tok'))}</b> توکن ≈ <b>${usd(med('cost'))}</b> به قیمت API · در ماه (۳۰ روز) حدود ${tok(med('tok') * 30 / 7)} توکن ≈ ${usd(med('cost') * 30 / 7)}${fulls.length > 1 ? ` · میانه ${fa(fulls.length)} هفته` : ''}</div>`
-    : `<div class="small muted mt">برای برآورد سقف، درصد سهمیه هفتگی باید دست‌کم ۱۰٪ دیده شود؛ از این پس با هر خواندن سهمیه ثبت می‌شود.</div>`;
-  return `<div class="card"><h3>مصرف هر هفته سهمیه (از ریست تا ریست)</h3><table>
-    <tr><th>هفته</th><th>توکن</th><th>هزینه</th><th>درصد دیده‌شده</th><th>برآورد ۱۰۰٪</th></tr>
-    ${ws.map(w => { const e = Date.parse(w.end), f = full(w.seen), cur = e > Date.now();
-      return `<tr><td>${df.format(e - 7 * 864e5)} تا ${df.format(e)}${cur ? ' <span class="tag">جاری</span>' : ''}</td><td>${tok(w.tokens)}</td><td>${usd(w.cost)}</td>
+  const sum = fulls.length ? `<div class="small mt">برآورد سقف یک ${label}: <b>${tok(med('tok'))}</b> توکن ≈ <b>${usd(med('cost'))}</b> به قیمت API${days === 7 ? ` · در ماه (۳۰ روز) حدود ${tok(med('tok') * 30 / 7)} توکن ≈ ${usd(med('cost') * 30 / 7)}` : ''}${fulls.length > 1 ? ` · میانه ${fa(fulls.length)} دوره` : ''}</div>`
+    : `<div class="small muted mt">برای برآورد سقف، درصد سهمیه باید دست‌کم ۱۰٪ دیده شود؛ از این پس با هر خواندن سهمیه ثبت می‌شود.</div>`;
+  const vendor = {claude:'Anthropic', codex:'OpenAI', antigravity:'Google'}[st.src] || 'سرویس';
+  return `<div class="card"><h3>مصرف هر دوره سهمیه (از ریست تا ریست)</h3><table>
+    <tr><th>دوره</th><th>توکن</th><th>هزینه</th><th>درصد دیده‌شده</th><th>برآورد ۱۰۰٪</th></tr>
+    ${ws.map(w => { const e = Date.parse(w.end), spanMs = (w.minutes || 10080) * 6e4, f = full(w.seen), cur = e > Date.now();
+      return `<tr><td>${df.format(e - spanMs)} تا ${df.format(e)}${cur ? ' <span class="tag">جاری</span>' : ''}</td><td>${tok(w.tokens)}</td><td>${usd(w.cost)}</td>
         <td>${w.seen ? fa(w.seen.pct) + '٪' : '—'}</td><td>${f ? `${tok(f.tok)} · ${usd(f.cost)}` : '—'}</td></tr>`; }).join('')}
     </table>${sum}
-    <div class="small muted">Anthropic سقف را به توکن اعلام نمی‌کند؛ برآورد = توکن این دستگاه ÷ درصد سهمیه. مصرف claude.ai و دستگاه‌های دیگر در درصد هست ولی در این لاگ‌ها نیست، پس سقف واقعی دست‌کم همین است. سقف احتمالاً بر پایه هزینه وزن‌دار است، پس ستون دلار پایدارتر از توکن است.</div></div>`;
+    <div class="small muted">${vendor} سقف را به توکن اعلام نمی‌کند؛ برآورد = توکن این دستگاه ÷ درصد سهمیه. مصرف وب و دستگاه‌های دیگر در درصد هست ولی در این لاگ‌ها نیست، پس سقف واقعی دست‌کم همین است.</div></div>`;
 }
 
 function blocksCard(a){
@@ -619,12 +630,14 @@ function errorsCard(a){
 
 V.analysis = async () => {
   const a = await api('/api/analysis?src=' + st.src);
-  if (st.src !== 'claude') return `
+  if (st.src === 'all') return `
   <div class="grid g2">${shareCard(a)}${topCard(a)}</div>
   <div class="grid g2 mt">${timeCard(a)}${cacheCard(a)}</div>
-  <div class="mt">${promptCard(a)}</div>`;
+  <div class="grid g2 mt">${promptCard(a)}${errorsCard(a)}</div>`;
+  const hasVal = st.src === 'claude' || (a.cycles && a.cycles.length);
+  const topBlock = a.blocks && (a.blocks.length || hasVal) ? `<div class="grid ${hasVal ? 'g2' : ''} mt">${blocksCard(a)}${hasVal ? valueCard(a) : ''}</div>` : '';
   return `${weeksCard(a)}
-  <div class="grid g2 mt">${blocksCard(a)}${valueCard(a)}</div>
+  ${topBlock}
   <div class="grid g2 mt">${shareCard(a)}${topCard(a)}</div>
   <div class="grid g2 mt">${timeCard(a)}${cacheCard(a)}</div>
   <div class="grid g2 mt">${promptCard(a)}${errorsCard(a)}</div>`;
@@ -697,7 +710,7 @@ V.overview = async () => {
     </table></div>
     <div class="card"><h3>کیفیت کار (بازه انتخابی)</h3><dl class="kv">
       <dt>فراخوانی به ازای هر پیام</dt><dd>${fa(o.turns ? r.calls / o.turns : 0, 1)}</dd>
-      ${claude ? `<dt>خطای ابزار</dt><dd>${fa(o.errors)}</dd>` : ''}
+      <dt>خطای ابزار</dt><dd>${fa(o.errors)}</dd>
       <dt>میانگین هزینه هر نشست</dt><dd>${usd(o.sessions ? r.cost / o.sessions : 0)}</dd>
       <dt>میانگین هزینه هر پیام</dt><dd>${usd(o.turns ? r.cost / o.turns : 0)}</dd></dl></div>
   </div>`;
@@ -712,7 +725,7 @@ V.projects = async () => {
   rows.sort((a, b) => (dir === 'asc' ? 1 : -1) * (text ? String(a[k] || '').localeCompare(String(b[k] || ''), 'fa') : a[k] - b[k]));
   V._projects = rows;
   return `<div class="card">${table([
-    ['پروژه', p => `<div class="ltr" style="text-align:right">${esc(p.name)}</div>`, 'name'],
+    ['پروژه', p => `<div class="ltr" style="text-align:right">${esc(p.name)}</div>${st.src === 'all' && p.sources ? `<div>${p.sources.map(srcTag).join('')}</div>` : ''}`, 'name'],
     ['نشست', p => fa(p.sessions), 'sessions'], ['هزینه', p => usd(p.cost), 'cost'], ['توکن', p => tok(p.tokens), 'tokens'],
     ['آخرین فعالیت', p => ago(p.last), 'last'], ['پرکاربردترین ابزارها', p => tags(p.tools, 4)], ['مهارت‌ها', p => tags(p.skills, 3)],
   ], rows, true, st.psort)}</div>`;
@@ -733,14 +746,32 @@ V.sessions = async () => {
       <select id="proj"><option value="">همه پروژه‌ها</option>${projs.map(p => `<option value="${esc(p.key)}" ${p.key===st.project?'selected':''}>${esc(p.name)}</option>`).join('')}</select>
       <span class="muted small">${fa(list.total)} نشست</span></div>
     <div class="card">${table([
-      ['عنوان', s => `<div>${esc(short(s.title || s.prompt || s.id, 80))}</div><div class="small muted">${esc(s.entry || '')}${s.branch ? ' · ' + esc(s.branch) : ''}</div>`, 'title'],
+      ['عنوان', s => `<div>${esc(short(s.title || s.prompt || s.id, 80))}</div><div class="small muted">${st.src === 'all' ? srcTag(s.src) + ' ' : ''}${esc(s.entry || '')}${s.branch ? ' · ' + esc(s.branch) : ''}</div>`, 'title'],
       ['پروژه', s => `<span class="ltr small">${esc(short(s.projectName, 34))}</span>`, 'project'],
       ['آخرین فعالیت', s => ago(s.last), 'last'], ['پیام', s => fa(s.turns), 'turns'], ['هزینه', s => usd(s.cost), 'cost'],
       ['مدل', s => modelTags(s.models)], ['زیرعامل', s => s.subagents ? fa(s.subagents) : '', 'subagents'],
     ], list.rows, true, st.sort)}</div>`;
 };
 V.sessions.after = () => {
-  if (st.session) { $('#backBtn').onclick = () => { st.session = null; render(); }; return; }
+  if (st.session) {
+    $('#backBtn').onclick = () => { st.session = null; render(); };
+    const tb = $('#toggleTools');
+    if (tb) tb.onclick = () => {
+      st.hideTools = !st.hideTools; save();
+      $('#chatCard').classList.toggle('notools', !!st.hideTools);
+      tb.textContent = st.hideTools ? 'نمایش ابزارها' : 'مخفی‌کردن ابزارها';
+    };
+    if (V._subs?.length) bindRows(V._subs, async sub => {
+      const box = $('#subChat');
+      box.innerHTML = '<div class="empty">در حال خواندن زیرعامل…</div>';
+      try {
+        const d = await api(`/api/subsession?id=${encodeURIComponent(st.session)}&name=${encodeURIComponent(sub.name)}`);
+        box.innerHTML = `<div class="card mt chat ${st.hideTools ? 'notools' : ''}"><h3>گفت‌وگوی زیرعامل: <span class="ltr">${esc(sub.agentType || sub.name)}</span> (${fa(d.items.length)} مورد)</h3>${renderChat(d.items, d.src) || '<div class="empty">خالی</div>'}</div>`;
+        box.scrollIntoView({behavior: 'smooth', block: 'start'});
+      } catch (e) { box.innerHTML = `<div class="card mt empty">خطا: ${esc(e.message)}</div>`; }
+    });
+    return;
+  }
   let t; $('#q').oninput = e => { clearTimeout(t); t = setTimeout(() => { st.q = e.target.value; render(true); }, 300); };
   $('#proj').onchange = e => { st.project = e.target.value; render(); };
   bindSort('sort', ['title', 'project']);
@@ -753,7 +784,7 @@ function workCard(x, claude){
     ['بزرگ‌ترین زمینه در یک فراخوانی', tok(x.peakContext) + ' توکن'],
     ['سطح تلاش (فراخوانی)', tags(x.effort) || '—'],
     claude && ['تلاش ناموفق API', x.apiErrors.length ? `${fa(x.apiErrors.reduce((a, [,v]) => a + v, 0))} بار<div>${tags(x.apiErrors, 3)}</div>` : 'نبوده'],
-    claude && ['فشرده‌سازی زمینه', x.compactions.map(k => `<div>${tok(k.preTokens)} ← ${tok(k.postTokens)} توکن <span class="small muted">${k.trigger === 'auto' ? 'خودکار' : 'دستی'} · ${when(k.t)}</span></div>`).join('') || 'نبوده'],
+    (claude || x.compactions.length) && ['فشرده‌سازی زمینه', x.compactions.map(k => `<div>${k.preTokens != null ? `${tok(k.preTokens)} ← ${tok(k.postTokens)} توکن ` : ''}<span class="small muted">${k.trigger === 'auto' ? 'خودکار' : 'دستی'} · ${when(k.t)}</span></div>`).join('') || 'نبوده'],
     c.totalLinesAdded + c.totalLinesRemoved && ['خطوط کد', `${fa(c.totalLinesAdded)} اضافه · ${fa(c.totalLinesRemoved)} حذف`],
     c.totalAPIDuration && ['زمان پاسخ مدل', `${time(c.totalAPIDuration)} <span class="small muted">(بدون تلاش دوباره: ${time(c.totalAPIDurationWithoutRetries)})</span>`],
     c.totalToolDuration && ['زمان اجرای ابزارها', time(c.totalToolDuration)],
@@ -763,18 +794,21 @@ function workCard(x, claude){
     ${claude ? '<div class="small muted mt">خطوط کد، زمان‌ها و هزینه Claude Code ثبت خود آن است؛ در نشست باز یا ادامه‌داده‌شده ممکن است ناقص یا خالی باشد.</div>' : ''}</div>`;
 }
 
+const renderChat = (list, src) => (list || []).map(i => i.k === 'tool'
+  ? `<div class="tool">⚙ <b class="ltr">${esc(i.name)}</b> <span class="ltr">${esc(short(i.text, 140))}</span></div>`
+  : `<div class="m ${i.k}"><div class="small muted">${i.k==='user'?'شما':i.k==='error'?'خطای ابزار':SRC[src][0]} · ${i.t ? tf.format(new Date(i.t)) : ''}</div>${esc(i.text)}</div>`).join('');
+
 async function sessionView(id){
   const s = await api('/api/session?id=' + encodeURIComponent(id)), u = s.usage;
-  const items = s.items.map(i => i.k === 'tool'
-    ? `<div class="tool">⚙ <b class="ltr">${esc(i.name)}</b> <span class="ltr">${esc(short(i.text, 140))}</span></div>`
-    : `<div class="m ${i.k}"><div class="small muted">${i.k==='user'?'شما':i.k==='error'?'خطای ابزار':SRC[s.src][0]} · ${i.t ? tf.format(new Date(i.t)) : ''}</div>${esc(i.text)}</div>`).join('');
+  V._subs = s.subFiles || [];
+  const items = renderChat(s.items, s.src);
   return `<div class="bar"><button class="back" id="backBtn">→ بازگشت به فهرست</button></div>
   <div class="card"><h3>${esc(s.title || short(s.prompt, 120) || s.id)}</h3>
     <dl class="kv"><dt>پروژه</dt><dd class="ltr" style="text-align:right">${esc(s.cwd)}</dd>
     <dt>زمان</dt><dd>${when(s.first)} تا ${when(s.last)} <span class="small muted">(فاصله اول تا آخر: ${dur(new Date(s.last) - new Date(s.first))})</span></dd>
     <dt>محیط</dt><dd>${esc(s.entry||'—')}${s.branch?' · شاخه '+esc(s.branch):''}</dd>
     <dt>مدل‌ها</dt><dd>${s.modelUse ? s.modelUse.map(m => `<div>${modelTags([[m.model]])}${advTag(m)} <span class="small muted">${fa(m.calls)} درخواست · ${tok(m.total)} توکن · ${usd(m.cost)}${m.known ? '' : ' ؟'}</span></div>`).join('') : modelTags(s.models)}</dd><dt>شناسه</dt><dd class="ltr small" style="text-align:right">${esc(s.id)}</dd></dl></div>
-  <div class="grid g4 mt">${stat(usd(u.cost),'هزینه تخمینی')}${stat(tok(u.total),'توکن', `خروجی ${tok(u.output)} · کش ${tok(u.cacheRead)}`)}${stat(fa(s.turns),'پیام شما', `${fa(u.calls)} فراخوانی مدل`)}${s.src === 'claude' ? stat(fa(s.errors),'خطای ابزار', s.subagents ? fa(s.subagents)+' زیرعامل' : '') : ''}</div>
+  <div class="grid g4 mt">${stat(usd(u.cost),'هزینه تخمینی')}${stat(tok(u.total),'توکن', `خروجی ${tok(u.output)} · کش ${tok(u.cacheRead)}`)}${stat(fa(s.turns),'پیام شما', `${fa(u.calls)} فراخوانی مدل`)}${stat(fa(s.errors),'خطای ابزار', s.subagents ? fa(s.subagents)+' زیرعامل' : '')}</div>
   <div class="grid g2 mt">
     <div class="card"><h3>ترکیب توکن‌ها</h3>
       ${hbars([['خواندن از کش',u.cacheRead],['نوشتن در کش',u.cacheWrite],['خروجی',u.output],['ورودی',u.input]].map(([n,v]) => ({n, v, txt:tok(v), tip:`${n}\n${fa(v)} توکن`})))}
@@ -783,9 +817,9 @@ async function sessionView(id){
       <div class="small muted">فکر کردن مدل: ${tok(s.extra.thinking)} توکن (${fa(u.output ? s.extra.thinking / u.output * 100 : 0, 1)}٪ خروجی)</div>` : ''}</div>
     ${s.extra ? workCard(s.extra, s.src === 'claude') : ''}
   </div>
-  ${s.subFiles.length ? `<div class="card mt"><h3>زیرعامل‌های این نشست (${fa(s.subFiles.length)})</h3>${table([
+  ${s.subFiles.length ? `<div class="card mt"><h3>زیرعامل‌های این نشست (${fa(s.subFiles.length)}) <span class="small muted">(برای دیدن گفت‌وگو کلیک کنید)</span></h3>${table([
     ['نوع', a => `<span class="ltr">${esc(a.agentType || a.name)}</span>`], ['کار', a => `<span dir="auto">${esc(a.description || '—')}</span>`],
-    ['مدل', a => a.model ? modelTags([[a.model]]) : '—'], ['مورد', a => fa(a.items)]], s.subFiles)}</div>` : ''}
+    ['مدل', a => a.model ? modelTags([[a.model]]) : '—'], ['مورد', a => fa(a.items)]], s.subFiles, true)}</div><div id="subChat"></div>` : ''}
   <div class="grid g2 mt">
     <div class="card"><h3>ابزارها</h3>${hbars(s.tools.slice(0,15).map(([n,v]) => ({n, v})))}</div>
     <div class="card"><h3>مهارت‌ها، MCP و زیرعامل‌ها</h3>
@@ -794,7 +828,7 @@ async function sessionView(id){
       ${s.agents.length ? '<div class="small muted mt">زیرعامل</div>' + tags(s.agents, 20) : ''}
       ${!s.skills.length && !s.mcp.length && !s.agents.length ? '<div class="empty">استفاده نشده</div>' : ''}</div>
   </div>
-  <div class="card mt chat"><h3>گفت‌وگو (${fa(s.items.length)} مورد)</h3>${items || '<div class="empty">خالی</div>'}</div>`;
+  <div class="card mt chat ${st.hideTools ? 'notools' : ''}" id="chatCard"><h3 class="split">گفت‌وگو (${fa(s.items.length)} مورد) <button class="back small" id="toggleTools">${st.hideTools ? 'نمایش ابزارها' : 'مخفی‌کردن ابزارها'}</button></h3>${items || '<div class="empty">خالی</div>'}</div>`;
 }
 
 const norm = p => String(p).toLowerCase().replace(/\\/g, '/');
@@ -802,22 +836,25 @@ const runBtn = (cmd, dir='') => `<button class="back run" data-cmd="${esc(cmd)}"
 const skillCmd = s => '/' + (s.source === 'user' ? '' : s.source.split('@')[0] + ':') + s.path.split(/[\\/]/).pop() + ' ';   // invoked by folder name
 
 V.skills = async () => {
-  const [o, c, dirs] = await Promise.all([api('/api/overview?' + rq()), api('/api/config'), LOCAL ? api('/api/dirs') : []]);
-  const used = Object.fromEntries((await api('/api/overview?days=0')).skills);
+  const [o, c, dirs, allTime] = await Promise.all([
+    api('/api/overview?' + rq()), api('/api/config?src=' + st.src),
+    LOCAL ? api('/api/dirs?src=' + st.src) : [], api('/api/overview?days=0&src=' + st.src)]);
+  const used = Object.fromEntries(allTime.skills);
   const count = n => used[n] ?? Object.entries(used).filter(([k]) => k.split(':').pop() === n).reduce((a,[,v]) => a+v, 0);
-  return `<div class="card" id="runCard"><h3>اجرای دستور</h3>
+  const toolLabel = SRC[st.src][0];
+  return `<div class="card" id="runCard"><h3>اجرای دستور (${toolLabel})</h3>
     <div class="bar" style="margin:0">
       <select id="rdir">${dirs.map(d => `<option ${d===st.runDir?'selected':''}>${esc(d)}</option>`).join('')}</select>
       <input type="text" id="rcmd" dir="auto" style="flex:1 1 300px" placeholder="/نام‌مهارت آرگومان، یا هر دستور دیگر">
       <button class="back" id="rgo">▶ اجرا در پنجره تازه</button></div>
-    <div class="small muted" id="rmsg">Claude Code در پنجره تازه و در پوشه انتخاب‌شده باز می‌شود و این دستور را اجرا می‌کند. دکمه ▶ کنار هر مهارت یا MCP دستورش را این‌جا می‌گذارد.</div></div>
+    <div class="small muted" id="rmsg">${toolLabel} در پنجره تازه و در پوشه انتخاب‌شده باز می‌شود و این دستور را اجرا می‌کند. دکمه ▶ کنار هر مهارت یا MCP دستورش را این‌جا می‌گذارد.</div></div>
   <div class="grid g2 mt">
     <div class="card"><h3>مهارت‌ها و دستورهای اجراشده</h3>${hbars(o.skills.slice(0,15).map(([n,v]) => ({n, v})))}</div>
     <div class="card"><h3>سرورهای MCP (تعداد فراخوانی)</h3>${hbars(o.mcp.map(([n,v]) => ({n: n.length > 30 ? short(n, 14) : n, v})))}</div>
   </div>
   <div class="grid g2 mt">
     <div class="card"><h3>زیرعامل‌ها (Agent)</h3>${hbars(o.agents.map(([n,v]) => ({n, v})))}</div>
-    <div class="card"><h3>سرورهای MCP پیکربندی‌شده</h3>${table([['نام', m => `<span class="ltr">${esc(m.name)}</span>`],['دامنه', m => m.scope==='global'?'همه پروژه‌ها':`<span class="ltr small">${esc(m.scope)}</span>`],['نوع', m => esc(m.type)], ['', m => runBtn(`از ابزارهای سرور MCP ${m.name} استفاده کن: `, m.scope === 'global' ? '' : m.scope)]], c.mcp)}</div>
+    <div class="card"><h3>سرورهای MCP پیکربندی‌شده</h3>${table([['نام', m => `<span class="ltr">${esc(m.name)}</span>`],['دامنه', m => m.scope==='global'?'همه پروژه‌ها':`<span class="ltr small">${esc(m.scope)}</span>`],['نوع', m => esc(m.type)], ['', m => runBtn(`از ابزارهای سرور MCP ${m.name} استفاده کن: `, m.scope === 'global' || !/[\\/]/.test(m.scope) ? '' : m.scope)]], c.mcp)}</div>
   </div>
   <div class="card mt"><h3>مهارت‌های نصب‌شده (${fa(c.skills.length)})</h3>${table([
     ['نام', s => `<b class="ltr">${esc(s.name)}</b>`], ['منبع', s => s.source==='user' ? 'شخصی' : `<span class="ltr small">${esc(s.source)}</span>`],
@@ -843,9 +880,9 @@ V.skills.after = () => {
     msg.textContent = 'در حال باز کردن…';
     try {
       const r = await fetch('/api/run', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-AICodeDash': '1'},
-        body: JSON.stringify({cwd: dir.value, prompt: cmd.value})});
+        body: JSON.stringify({src: st.src, cwd: dir.value, prompt: cmd.value})});
       const d = await r.json();
-      msg.textContent = r.ok ? `پنجره Claude Code در ${dir.value} باز شد` : 'خطا: ' + (d.error || r.status);
+      msg.textContent = r.ok ? `پنجره ${SRC[st.src][0]} در ${dir.value} باز شد` : 'خطا: ' + (d.error || r.status);
     } catch (e) { msg.textContent = 'خطا: ' + e.message; }
   };
   $('#rgo').onclick = go;
@@ -853,16 +890,54 @@ V.skills.after = () => {
 };
 
 V.config = async () => {
-  const c = await api('/api/config'), s = c.settings;
-  const mem = {}; c.memory.forEach(m => (mem[m.project] ??= []).push(m));
+  const c = await api('/api/config?src=' + st.src), s = c.settings;
   const NAMES = {true: 'روشن', false: 'خاموش'};
+  const hookBadges = Object.entries(c.hookStatus || {}).map(([k, ok]) =>
+    `<span class="tag ${ok ? 'ok' : ''}">${ok ? '✓' : '×'} هوک ربات: <span class="ltr">${esc(k)}</span></span>`).join('');
   // '' removes the key; a value outside the list (e.g. a full model id) stays visible
   const pick = (key, none) => {
     const cur = String(s.values[key] ?? '');
-    return `<select class="set" data-key="${key}">${['', ...new Set([...c.choices[key].map(String), cur].filter(Boolean))]
+    return `<select class="set" data-key="${key}">${['', ...new Set([...(c.choices[key] || []).map(String), cur].filter(Boolean))]
       .map(v => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(v ? NAMES[v] || v : none)}</option>`).join('')}</select>`;
   };
   const row = (label, key, none = 'پیش‌فرض') => `<dt>${label}</dt><dd>${pick(key, none)}</dd>`;
+  const hookCard = `<div class="card mt"><h3 class="split">Hookها (${fa(c.hooks.length)}) <span>${hookBadges}</span></h3>${table([['رویداد', h => `<span class="ltr">${esc(h.event)}</span>`],['دسته / matcher', h => `<span class="ltr small">${esc(h.matcher||'*')}</span>`],['دستور', h => `<span class="ltr small">${esc(h.command)}</span>`]], c.hooks)}</div>`;
+  const docCard = `<div class="card"><h3>${esc(c.docName || 'دستورالعمل سراسری')}</h3><pre dir="auto" style="direction:rtl;text-align:right;font-family:Vazirmatn,Tahoma">${esc(c.claudeMd || '—')}</pre></div>`;
+
+  if (st.src === 'codex') {
+    return `<div class="grid g2">
+      <div class="card"><h3>تنظیمات (config.toml)</h3><dl class="kv">
+        ${row('مدل پیش‌فرض', 'model', 'پیش‌فرض حساب')}
+        ${row('سطح تلاش استدلال', 'model_reasoning_effort', 'پیش‌فرض مدل')}
+        <dt></dt><dd class="small muted" id="setMsg">در ~/.codex/config.toml ذخیره می‌شود و از نشست تازه اثر دارد.</dd>
+        <dt>سندباکس</dt><dd class="ltr small" style="text-align:right">${esc(s.sandbox || '—')}</dd>
+        <dt>حافظه</dt><dd>${s.memories == null ? '—' : s.memories ? 'روشن' : 'خاموش'}</dd>
+        <dt>پروژه‌های معتبر</dt><dd>${fa(s.trusted || 0)} پروژه</dd>
+        <dt>پوشه</dt><dd class="ltr small" style="text-align:right">${esc(c.home)}</dd></dl></div>
+      <div class="card"><h3>سرورهای MCP (${fa(c.mcp.length)})</h3>${table([
+        ['نام', m => `<span class="ltr">${esc(m.name)}</span>`], ['نوع', m => esc(m.type)],
+        ['هدف', m => `<span class="ltr small">${esc(short(m.target, 70))}</span>`]], c.mcp)}</div>
+    </div>${hookCard}<div class="mt">${docCard}</div>`;
+  }
+  if (st.src === 'antigravity') {
+    const ro = Object.entries(s.readonly || {});
+    return `<div class="grid g2">
+      <div class="card"><h3>تنظیمات (config.json)</h3><dl class="kv">
+        ${ro.map(([k, v]) => `<dt class="ltr small">${esc(k)}</dt><dd class="ltr small" style="text-align:right">${esc(String(v))}</dd>`).join('') || '<dt>وضعیت</dt><dd>—</dd>'}
+        <dt>پوشه</dt><dd class="ltr small" style="text-align:right">${esc(c.home)}</dd></dl></div>
+      <div class="card"><h3>افزونه‌ها و مسیرها (${fa(c.plugins.length)})</h3>${table([
+        ['نام', p => `<span class="ltr">${esc(p.id)}</span>`],
+        ['وضعیت', p => `<span class="tag ${p.enabled ? 'ok' : ''}">${p.enabled ? 'فعال' : 'غیرفعال'}</span>`],
+        ['مسیر', p => `<span class="ltr small">${esc(p.path || '—')}</span>`]], c.plugins)}</div>
+    </div>${hookCard}
+    <div class="grid g2 mt">
+      <div class="card"><h3>سرورهای MCP (${fa(c.mcp.length)})</h3>${table([
+        ['نام', m => `<span class="ltr">${esc(m.name)}</span>`], ['منبع', m => `<span class="ltr small">${esc(m.scope)}</span>`]], c.mcp)}</div>
+      ${docCard}
+    </div>`;
+  }
+
+  const mem = {}; c.memory.forEach(m => (mem[m.project] ??= []).push(m));
   const pluginPick = p => `<select class="set" data-key="enabledPlugins" data-plugin="${esc(p.id)}">${[true, false]
     .map(v => `<option value="${v}" ${v === p.enabled ? 'selected' : ''}>${v ? 'فعال' : 'غیرفعال'}</option>`).join('')}</select>`;
   return `<div class="grid g2">
@@ -884,10 +959,10 @@ V.config = async () => {
       ['به‌روزرسانی', p => ago(p.updatedAt)]], c.plugins)}
       <div class="small muted mt">تنظیم پروژه بر این‌ها مقدم است؛ افزونه‌ای که پروژه روشن کرده با «غیرفعال» این‌جا خاموش نمی‌شود.</div></div>
   </div>
-  <div class="card mt"><h3>Hookها (${fa(c.hooks.length)})</h3>${table([['رویداد', h => `<span class="ltr">${esc(h.event)}</span>`],['matcher', h => `<span class="ltr small">${esc(h.matcher||'*')}</span>`],['دستور', h => `<span class="ltr small">${esc(h.command)}</span>`]], c.hooks)}</div>
+  ${hookCard}
   <div class="grid g2 mt">
     <div class="card"><h3>حافظه‌ها (${fa(c.memory.length)})</h3>${table([['پروژه', ([p]) => `<span class="ltr small">${esc(short(p.replace(/^.*scratch-\d{4}-/, 'scratch-'), 40))}</span>`],['تعداد', ([,l]) => fa(l.length)],['نمونه', ([,l]) => `<span class="small muted">${l.slice(0,3).map(m=>esc(m.name)).join('، ')}</span>`]], Object.entries(mem).sort((a,b)=>b[1].length-a[1].length))}</div>
-    <div class="card"><h3>CLAUDE.md سراسری</h3><pre dir="auto" style="direction:rtl;text-align:right;font-family:Vazirmatn,Tahoma">${esc(c.claudeMd || '—')}</pre></div>
+    ${docCard}
   </div>`;
 };
 
@@ -895,7 +970,7 @@ V.config.after = () => document.querySelectorAll('select.set').forEach(el => el.
   const bool = {true: true, false: false};
   try {
     const r = await fetch('/api/settings', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-AICodeDash': '1'},
-      body: JSON.stringify({key: el.dataset.key, plugin: el.dataset.plugin, value: el.value in bool ? bool[el.value] : el.value || null})});
+      body: JSON.stringify({src: st.src, key: el.dataset.key, plugin: el.dataset.plugin, value: el.value in bool ? bool[el.value] : el.value || null})});
     if (!r.ok) throw new Error((await r.json()).error || r.status);
     el.blur(); await render(true);
     $('#setMsg').textContent = 'ذخیره شد؛ از نشست تازه به کار می‌رود.';
@@ -943,7 +1018,7 @@ function paintSrc(){
     el.style.display = SRCS.length > 1 ? '' : 'none';
     el.innerHTML = ['all', ...SRCS].map(k => `<button data-src="${k}" class="${k === st.src ? 'on' : ''}" aria-pressed="${k === st.src}">${SRC[k][0]}</button>`).join('');
   });
-  $('#nav').querySelectorAll('button[data-t]').forEach(b => b.style.display = st.src === 'claude' || OTHER_TABS.includes(b.dataset.t) ? '' : 'none');
+  $('#nav').querySelectorAll('button[data-t]').forEach(b => b.style.display = st.src !== 'all' || ALL_TABS.includes(b.dataset.t) ? '' : 'none');
   $('#range').querySelector('[data-d=p]').style.display = st.src === 'claude' ? '' : 'none';
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-src]'); if (b) setSrc(b.dataset.src); });
@@ -954,6 +1029,7 @@ async function render(keepFocus){
   $('#nav').querySelectorAll('button[data-t]').forEach(b => { const on = b.dataset.t === st.tab; b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false'); });
   $('#title').textContent = TABS.find(t => t[0] === st.tab)[1] + (SRCS.length > 1 && st.src !== 'all' ? ' · ' + SRC[st.src][0] : '');
   if (!keepFocus) $('#updated').textContent = '';
+  $('#refLim').style.display = st.tab === 'overview' ? '' : 'none';
   if (st.tab !== 'overview' || st.src !== 'claude') $('#adv').textContent = '';
   const ranged = ['overview','projects','skills'].includes(st.tab);
   $('#range').classList.toggle('off', !ranged);
@@ -992,6 +1068,18 @@ $('#japply').onclick = applyCustom;
 $('#custom').onkeydown = e => e.key === 'Enter' && applyCustom();
 const applyTheme = () => st.theme ? document.documentElement.dataset.theme = st.theme : delete document.documentElement.dataset.theme;
 $('#theme').onclick = () => { st.theme = ({undefined:'dark', dark:'light', light:undefined})[st.theme]; applyTheme(); save(); };
+$('#refLim').onclick = async () => {
+  const b = $('#refLim'); b.disabled = true; b.textContent = '…';
+  const targets = st.src === 'all' ? SRCS : [st.src];
+  await Promise.all(targets.map(k => api('/api/limits?refresh=1&src=' + k).catch(() => ({}))));
+  b.disabled = false; b.textContent = '↻';
+  render(true);
+};
+let resizeT;
+window.addEventListener('resize', () => {
+  if (!['overview', 'analysis'].includes(st.tab)) return;
+  clearTimeout(resizeT); resizeT = setTimeout(() => render(true), 250);
+});
 // tooltip
 const tip = $('#tip');
 document.addEventListener('mouseover', e => { const t = e.target.closest('[data-tip]'); if (t) { tip.textContent = t.dataset.tip; tip.style.display = 'block'; } else tip.style.display = 'none'; });

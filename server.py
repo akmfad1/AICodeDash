@@ -14,13 +14,16 @@ import ctypes
 import json
 import os
 import re
+import sqlite3
 import subprocess
 import sys
 import threading
 import time
+import tomllib
 import urllib.error
 import urllib.request
 import webbrowser
+import zlib
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -162,33 +165,110 @@ def find_claude_logs():
     return providers.listing(PROJECTS.glob("**/*.jsonl"))
 
 
+CACHE = HERE / "index.cache.db"
+CACHE_VER = 2   # bump whenever parsed record shape changes
+_COUNTER_KEYS = ("tools", "skills", "mcp", "agents")
+_cache_lock = threading.Lock()
+
+
+def _cache_db():
+    db = sqlite3.connect(str(CACHE), timeout=3)
+    ver = db.execute("pragma user_version").fetchone()[0]
+    if ver != CACHE_VER:
+        db.execute("drop table if exists parsed")
+        db.execute("create table parsed (src text, path text, key text, data blob, primary key (src, path))")
+        db.execute(f"pragma user_version = {CACHE_VER}")
+        db.commit()
+    return db
+
+
+def _pack(rec):
+    if rec is None:
+        return b""
+    out = {k: dict(v) if k in _COUNTER_KEYS else v for k, v in rec.items()}
+    return zlib.compress(json.dumps(out, ensure_ascii=False).encode("utf-8"), 1)
+
+
+def _unpack(blob):
+    if not blob:
+        return None
+    d = json.loads(zlib.decompress(blob).decode("utf-8"))
+    for k in _COUNTER_KEYS:
+        d[k] = Counter(d.get(k) or {})
+    if "msgs" in d:
+        d["msgs"] = [tuple(m) for m in d["msgs"]]
+    if "errTs" in d:
+        d["errTs"] = [tuple(e) for e in d["errTs"]]
+    if "limitLog" in d:
+        d["limitLog"] = [tuple(x) for x in d["limitLog"]]
+    return d
+
+
 class Index:
-    def __init__(self, find=find_claude_logs, parse=parse_file):
-        self.find, self.parse = find, parse   # find() -> {path: change key}; parse(path) -> record, None = nothing in it
+    def __init__(self, find=find_claude_logs, parse=parse_file, src="claude"):
+        self.find, self.parse, self.src = find, parse, src   # find() -> {path: change key}; parse(path) -> record, None = nothing in it
         self.lock = threading.Lock()
-        self.files = {}          # path -> ((mtime, size), parsed)
+        self.files = {}          # path -> (change key, parsed)
+        self.loaded = False
         self.checked = 0
         self.sessions = {}
         self.msgs = []           # deduped, sorted: dict rows
+
+    def _load_cache(self):
+        self.loaded = True
+        try:
+            with _cache_lock:
+                db = _cache_db()
+                try:
+                    rows = db.execute("select path, key, data from parsed where src = ?", (self.src,)).fetchall()
+                finally:
+                    db.close()
+            for p_str, k_str, blob in rows:
+                self.files[Path(p_str)] = (tuple(json.loads(k_str)), _unpack(blob))
+        except Exception:
+            pass
+
+    def _save_cache(self, upserts, deleted):
+        if not upserts and not deleted:
+            return
+        try:
+            with _cache_lock:
+                db = _cache_db()
+                try:
+                    if upserts:
+                        db.executemany("insert or replace into parsed (src, path, key, data) values (?, ?, ?, ?)", upserts)
+                    if deleted:
+                        db.executemany("delete from parsed where src = ? and path = ?", [(self.src, str(p)) for p in deleted])
+                    db.commit()
+                finally:
+                    db.close()
+        except Exception:
+            pass
 
     def refresh(self):
         with self.lock:
             if time.time() - self.checked < 3:
                 return
             self.checked = time.time()
-            changed = False
+            if not self.loaded:
+                self._load_cache()
+            changed, upserts = False, []
             found = self.find()
             for p, key in found.items():
                 if self.files.get(p, (None,))[0] != key:
                     try:
-                        self.files[p] = (key, self.parse(p))
+                        rec = self.parse(p)
+                        self.files[p] = (key, rec)
+                        upserts.append((self.src, str(p), json.dumps(list(key)), _pack(rec)))
                     except Exception as e:   # one unreadable file must not hide the rest; it is tried again when it changes
                         print(f"{p}: {e!r}", file=sys.stderr)
                         self.files[p] = (key, None)
                     changed = True
-            for p in set(self.files) - set(found):
+            gone = set(self.files) - set(found)
+            for p in gone:
                 del self.files[p]
                 changed = True
+            self._save_cache(upserts, gone)
             if changed or not self.sessions:
                 self._rebuild()
 
@@ -201,7 +281,7 @@ class Index:
                 cwd = f["cwd"] or ""
                 pk, pname = project_of(cwd)
                 s = sessions[sid] = {
-                    "id": sid, "path": str(path), "cwd": cwd, "project": pk, "projectName": pname,
+                    "id": sid, "src": self.src, "path": str(path), "cwd": cwd, "project": pk, "projectName": pname,
                     "title": f["title"], "prompt": f["prompt"], "branch": f["branch"], "entry": f["entry"],
                     "first": f["first"], "last": f["last"], "turns": 0, "errors": 0, "subagents": 0,
                     "files": [], "tools": Counter(), "skills": Counter(), "mcp": Counter(), "agents": Counter(),
@@ -246,9 +326,9 @@ def project_of(cwd):
     return p.lower(), p
 
 
-INDEX = Index()   # Claude Code
-SOURCES = {"claude": INDEX, "codex": Index(providers.find_codex, providers.parse_codex),
-           "antigravity": Index(providers.find_antigravity, providers.parse_antigravity)}
+INDEX = Index(src="claude")   # Claude Code
+SOURCES = {"claude": INDEX, "codex": Index(providers.find_codex, providers.parse_codex, "codex"),
+           "antigravity": Index(providers.find_antigravity, providers.parse_antigravity, "antigravity")}
 
 
 class AllTools:
@@ -353,7 +433,7 @@ def overview(w, src="claude"):
 
 
 def session_row(s):
-    return {k: s[k] for k in ("id", "project", "projectName", "title", "prompt", "branch", "entry", "first",
+    return {k: s[k] for k in ("id", "src", "project", "projectName", "title", "prompt", "branch", "entry", "first",
                               "last", "turns", "errors", "subagents", "cost", "tokens", "calls")} | {
         "models": s["models"].most_common(), "topTools": s["tools"].most_common(5)}
 
@@ -365,13 +445,14 @@ def projects(w, ix=INDEX):
             continue
         p = out.setdefault(s["project"], {"key": s["project"], "name": s["projectName"], "sessions": 0,
                                           "cost": 0.0, "tokens": 0, "calls": 0, "turns": 0, "last": None,
-                                          "tools": Counter(), "skills": Counter()})
+                                          "tools": Counter(), "skills": Counter(), "sources": set()})
         p["sessions"] += 1; p["cost"] += s["cost"]; p["tokens"] += s["tokens"]; p["calls"] += s["calls"]
         p["turns"] += s["turns"]; p["last"] = max(filter(None, [p["last"], s["last"]]), default=None)
-        p["tools"].update(s["tools"]); p["skills"].update(s["skills"])
+        p["tools"].update(s["tools"]); p["skills"].update(s["skills"]); p["sources"].add(s["src"])
     rows = sorted(out.values(), key=lambda p: -p["cost"])
     for p in rows:
         p["tools"] = p["tools"].most_common(5); p["skills"] = p["skills"].most_common(5)
+        p["sources"] = [k for k in SOURCES if k in p["sources"]]
     return rows
 
 
@@ -446,6 +527,18 @@ def sub_entry(path):
             **{k: meta.get(k) for k in ("agentType", "description", "model")}}
 
 
+def sub_detail(sid, name):
+    """Conversation items of one subagent file belonging to session sid."""
+    src, ix = next(((k, x) for k, x in SOURCES.items() if sid in x.sessions), (None, None))
+    if not src:
+        return None
+    s = ix.sessions[sid]
+    path = next((f for f in s["files"] if "subagents" in Path(f).parts and Path(f).stem == name), None)
+    if not path:
+        return None
+    return {"src": src, "name": name, "items": TALK[src](path)}
+
+
 def session_detail(sid):
     src, ix = next(((k, x) for k, x in SOURCES.items() if sid in x.sessions), (None, None))
     if not src:
@@ -513,9 +606,39 @@ def installed_plugins():
     return read_json(CLAUDE / "plugins" / "installed_plugins.json").get("plugins", {})
 
 
+def set_codex_setting(key, value):
+    """Update one whitelisted top-level key in ~/.codex/config.toml, preserving comments and sections."""
+    models = codex_models()
+    allowed = {"model": tuple(models), "model_reasoning_effort": ("minimal", "low", "medium", "high", "xhigh")}.get(key, ())
+    if not allowed or value is not None and (value not in allowed or not isinstance(value, str)):
+        return {"error": "مقدار نامعتبر"}
+    path = providers.CODEX / "config.toml"
+    if not path.exists():
+        return {"error": "فایل config.toml پیدا نشد"}
+    lines = path.read_text("utf-8").splitlines(keepends=True)
+    sec = next((i for i, l in enumerate(lines) if l.lstrip().startswith("[")), len(lines))
+    pat = re.compile(rf"^\s*{re.escape(key)}\s*=")
+    idx = next((i for i in range(sec) if pat.match(lines[i])), None)
+    if value is None:
+        if idx is not None:
+            del lines[idx]
+    else:
+        entry = f'{key} = {json.dumps(value)}\n'
+        if idx is not None:
+            lines[idx] = entry
+        else:
+            lines.insert(sec, entry)
+    tmp = path.with_name("config.toml.tmp")
+    tmp.write_bytes("".join(lines).encode("utf-8"))
+    os.replace(tmp, path)
+    return {"ok": True}
+
+
 def set_setting(d):
-    """Set one whitelisted setting; value None removes it (Claude Code's default).
-    key "enabledPlugins" also takes "plugin", the id of an installed plugin."""
+    """Set one whitelisted setting; value None removes it (tool's default).
+    Supports Claude Code (~/.claude/settings.json) and Codex (~/.codex/config.toml)."""
+    if d.get("src") == "codex":
+        return set_codex_setting(d.get("key"), d.get("value"))
     key, value = d.get("key"), d.get("value")
     if key == "enabledPlugins":
         where, allowed = (key, d.get("plugin")), BOOL if d.get("plugin") in installed_plugins() else ()
@@ -545,7 +668,125 @@ def saved_value(settings, key):
     return settings
 
 
-def config():
+def read_toml(p):
+    try:
+        return tomllib.loads(Path(p).read_text("utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def codex_models():
+    d = read_json(providers.CODEX / "models_cache.json")
+    ms = d.get("models") if isinstance(d, dict) else d
+    return [m["slug"] for m in (ms or []) if isinstance(m, dict) and m.get("slug")]
+
+
+def hook_status(hooks, want):
+    cmds = "\n".join(h.get("command") or "" for h in hooks)
+    return {name: needle in cmds for name, needle in want.items()}
+
+
+def config_codex():
+    cfg = read_toml(providers.CODEX / "config.toml")
+    mcps = [mcp_entry(n, c, "global") for n, c in (cfg.get("mcp_servers") or {}).items() if isinstance(c, dict)]
+    hooks = []
+    for event, groups in (read_json(providers.CODEX / "hooks.json").get("hooks") or {}).items():
+        for g in groups if isinstance(groups, list) else []:
+            for h in g.get("hooks", []):
+                hooks.append({"event": event, "matcher": g.get("matcher", ""), "type": h.get("type"),
+                              "command": (h.get("command") or h.get("prompt") or "")[:300]})
+    skills = [skill_entry(p, "codex") for p in sorted((providers.CODEX / "skills").glob("**/SKILL.md"))]
+    shared = Path.home() / ".agents" / "skills"
+    if shared.is_dir():
+        skills += [skill_entry(p, "agents") for p in sorted(shared.glob("*/SKILL.md"))]
+    agents_md = providers.CODEX / "AGENTS.md"
+    models = codex_models()
+    choices = {"model": models, "model_reasoning_effort": ["minimal", "low", "medium", "high", "xhigh"]}
+    return {
+        "src": "codex", "home": str(providers.CODEX), "choices": choices,
+        "settings": {
+            "values": {"model": cfg.get("model"), "model_reasoning_effort": cfg.get("model_reasoning_effort")},
+            "sandbox": (cfg.get("windows") or {}).get("sandbox") or cfg.get("sandbox_mode"),
+            "memories": (cfg.get("features") or {}).get("memories"),
+            "trusted": len(cfg.get("projects") or {}),
+        },
+        "skills": skills, "plugins": [], "mcp": mcps, "hooks": hooks,
+        "hookStatus": hook_status(hooks, {"PermissionRequest": "/api/hook/codex/permission", "Stop": "/api/hook/codex/stop"}),
+        "memory": [], "agents": [], "commands": [],
+        "docName": "AGENTS.md سراسری",
+        "claudeMd": agents_md.read_text("utf-8", errors="replace") if agents_md.exists() else "",
+    }
+
+
+def config_antigravity():
+    cfg_dir = providers.GEMINI / "config"
+    cfg = read_json(cfg_dir / "config.json")
+    skills, seen_s = [], set()
+    def add_skills(root, source):
+        if not root.is_dir():
+            return
+        for p in sorted(root.glob("*/SKILL.md")):
+            ent = skill_entry(p, source)
+            key = (source, ent["name"].lower()) if source == "builtin" else str(p.resolve()).lower()
+            if key not in seen_s:
+                seen_s.add(key)
+                skills.append(ent)
+    for e in read_json(cfg_dir / "skills.json").get("entries") or []:
+        if isinstance(e, dict) and e.get("path"):
+            add_skills(Path(e["path"]), "user")
+    add_skills(Path.home() / ".agents" / "skills", "agents")
+    for d in providers.AGY_DIRS:
+        add_skills(d / "builtin" / "skills", "builtin")
+
+    mcps, seen_m = [], set()
+    for p in (cfg_dir / "mcp_config.json", providers.GEMINI / "antigravity" / "mcp_config.json"):
+        for n, c in (read_json(p).get("mcpServers") or {}).items():
+            if n not in seen_m and isinstance(c, dict):
+                seen_m.add(n)
+                mcps.append(mcp_entry(n, c, "global"))
+    for d in providers.AGY_DIRS:
+        mp = d / "mcp"
+        if mp.is_dir():
+            for sub in sorted(mp.iterdir()):
+                if sub.is_dir() and sub.name not in seen_m:
+                    seen_m.add(sub.name)
+                    mcps.append({"name": sub.name, "scope": d.name, "type": "plugin/mcp", "target": str(sub)})
+
+    hooks = []
+    for group, events in (read_json(cfg_dir / "hooks.json") or {}).items():
+        if not isinstance(events, dict):
+            continue
+        for event, items in events.items():
+            for h in items if isinstance(items, list) else []:
+                if isinstance(h, dict):
+                    hooks.append({"event": event, "matcher": group, "type": h.get("type"),
+                                  "command": (h.get("command") or h.get("prompt") or "")[:300]})
+
+    plugins = [{"id": name, "enabled": bool((v or {}).get("enabled")), "skills": 0, "commands": 0, "agents": 0}
+               for name, v in (cfg.get("plugins") or {}).items() if isinstance(v, dict)]
+    for e in read_json(cfg_dir / "plugins.json").get("entries") or []:
+        if isinstance(e, dict) and e.get("path"):
+            plugins.append({"id": Path(e["path"]).name, "enabled": True, "skills": 0, "commands": 0, "agents": 0,
+                            "updatedAt": None, "path": e["path"]})
+
+    gemini_md = providers.GEMINI / "GEMINI.md"
+    us = cfg.get("userSettings") or {}
+    return {
+        "src": "antigravity", "home": str(providers.GEMINI), "choices": {},
+        "settings": {"readonly": {k: v for k, v in us.items() if isinstance(v, (str, int, float, bool))}},
+        "skills": skills, "plugins": plugins, "mcp": mcps, "hooks": hooks,
+        "hookStatus": hook_status(hooks, {"Stop": "/api/hook/antigravity/stop"}),
+        "memory": [], "agents": [], "commands": [],
+        "docName": "GEMINI.md سراسری",
+        "claudeMd": gemini_md.read_text("utf-8", errors="replace") if gemini_md.exists() else "",
+    }
+
+
+def config(src="claude"):
+    if src == "codex":
+        return config_codex()
+    if src == "antigravity":
+        return config_antigravity()
     settings = read_json(CLAUDE / "settings.json")
     cj = read_json(CLAUDE_JSON)
     installed = installed_plugins()
@@ -583,43 +824,51 @@ def config():
     claude_md = CLAUDE / "CLAUDE.md"
     perms = settings.get("permissions") or {}
     return {
-        "home": str(CLAUDE),
+        "src": "claude", "home": str(CLAUDE),
         "choices": CHOICES,
         "settings": {"values": {k: saved_value(settings, k) for k in CHOICES}, "effort": settings.get("effortLevel"),
                      "overrides": [k for k in OVERRIDES if os.environ.get(k) or k in (settings.get("env") or {})],
                      "allow": len(perms.get("allow", [])), "deny": len(perms.get("deny", []))},
-        "skills": skills, "plugins": plugins, "mcp": mcps, "hooks": hooks, "memory": memory,
+        "skills": skills, "plugins": plugins, "mcp": mcps, "hooks": hooks,
+        "hookStatus": hook_status(hooks, {"PermissionRequest": "/api/hook/permission", "Stop": "/api/hook/stop"}),
+        "memory": memory,
         "agents": [skill_entry(p, "user") for p in sorted((CLAUDE / "agents").glob("*.md"))],
         "commands": [p.stem for p in sorted((CLAUDE / "commands").glob("*.md"))],
+        "docName": "CLAUDE.md سراسری",
         "claudeMd": claude_md.read_text("utf-8", errors="replace") if claude_md.exists() else "",
     }
 
 
-def run_dirs():
-    """Folders Claude Code has worked in, most recently used first (where the dashboard can start a run)."""
+def run_dirs(ix=INDEX):
+    """Folders the selected tool has worked in, most recently used first (where the dashboard can start a run)."""
     seen = {}
-    for x in sorted(INDEX.sessions.values(), key=lambda x: x["last"] or "", reverse=True):
+    for x in sorted(ix.sessions.values(), key=lambda x: x["last"] or "", reverse=True):
         if x["cwd"] and x["cwd"].lower() not in seen and Path(x["cwd"]).is_dir():
             seen[x["cwd"].lower()] = x["cwd"]
     return list(seen.values())
 
 
-def run_claude(d):
-    """Open interactive Claude Code in a new console window in d["cwd"], with d["prompt"] (e.g. "/skill args")."""
+def run_tool(d):
+    """Open interactive Claude Code, Codex or Antigravity in a new console window in d["cwd"], with d["prompt"]."""
     from bot import NO_CLAUDE, find_claude   # bot imports this module; import late
+    src = d.get("src") or "claude"
+    if src not in SOURCES:
+        return {"error": "ابزار نامعتبر"}
     cwd, prompt = str(d.get("cwd") or ""), str(d.get("prompt") or "").strip()
     if not Path(cwd).is_dir():
         return {"error": "پوشه پیدا نشد"}
-    exe = find_claude()
-    # A batch file (npm's claude.cmd) goes through cmd.exe, where quoting does not stop these from running commands.
-    if exe.lower().endswith((".cmd", ".bat")) and set(prompt) & set('"&|<>^%!\r\n'):
-        return {"error": 'با claude.cmd این نویسه‌ها در دستور مجاز نیست: " & | < > ^ % ! و خط تازه'}
-    # "--": a prompt starting with "-" must not be read as an option
     try:
-        subprocess.Popen([exe] + (["--", prompt] if prompt else []), cwd=cwd,
-                         creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
+        exe = find_claude() if src == "claude" else providers.cli("codex" if src == "codex" else "agy")
+    except OSError as e:
+        return {"error": str(e)}
+    # A batch file (npm's .cmd) goes through cmd.exe, where quoting does not stop these from running commands.
+    if exe.lower().endswith((".cmd", ".bat")) and set(prompt) & set('"&|<>^%!\r\n'):
+        return {"error": 'با فایل .cmd این نویسه‌ها در دستور مجاز نیست: " & | < > ^ % ! و خط تازه'}
+    args = [exe] + ((["--", prompt] if src == "claude" else [prompt]) if prompt else [])
+    try:
+        subprocess.Popen(args, cwd=cwd, creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
     except FileNotFoundError:
-        return {"error": NO_CLAUDE}
+        return {"error": NO_CLAUDE if src == "claude" else f"دستور {exe} پیدا نشد"}
     return {"ok": True}
 
 
@@ -638,7 +887,9 @@ def read_local():
 
 def save_local(**kv):
     with _local_lock:   # a read during another thread's write sees an empty file and would drop its keys
-        LOCAL.write_text(json.dumps({**read_json(LOCAL), **kv}, ensure_ascii=False), "utf-8")
+        tmp = LOCAL.with_name(LOCAL.name + ".tmp")
+        tmp.write_text(json.dumps({**read_json(LOCAL), **kv}, ensure_ascii=False), "utf-8")
+        os.replace(tmp, LOCAL)
 
 
 _limits = {"until": 0, "v": None, "ok": None, "fails": 0, "read": 0, "seen": 0}
@@ -648,7 +899,7 @@ APP_USAGE = Path(os.environ.get("APPDATA") or Path.home()) / "Claude" / "plan-us
 IDLE_MAX = 1800   # read the server at least this often even with no local use: claude.ai and other machines count too
 
 
-def plan_limits():
+def plan_limits(force=False):
     """5-hour / weekly plan usage as the Claude app shows it. First choice is what Claude Code passed its status
     line (statusline.py) in the last 5 minutes, or what the Claude desktop app last sampled, if newer than the
     last reading: no request at all. Otherwise the local OAuth token is sent only to
@@ -662,7 +913,9 @@ def plan_limits():
             _limits["ok"] = read_local().get("limits")
             at = parse_ts((_limits["ok"] or {}).get("at"))
             _limits["read"] = at.timestamp() if at else 0
-        return _plan_limits()
+        if force:
+            _limits["until"] = 0
+        return _plan_limits(force)
 
 
 def app_samples():
@@ -711,7 +964,7 @@ def last_msg(ix=INDEX):
     return ix.msgs[-1]["t"].timestamp() if ix.msgs else 0
 
 
-def _plan_limits():
+def _plan_limits(force=False):
     ok = _limits["ok"] or {}
     snaps = [(*x, src) for x, src in ((from_statusline(), "statusline"), (from_app(ok), "app")) if x]
     snap = max(snaps, key=lambda x: x[0], default=None)
@@ -724,10 +977,10 @@ def _plan_limits():
         _limits.update(until=time.time() + 300, v=v, ok=v, read=at, seen=last_msg())
         save_local(limits=v)
         return v
-    if time.time() < _limits["until"]:
+    if not force and time.time() < _limits["until"]:
         return _limits["v"]
     seen = last_msg()
-    if (ok and time.time() - _limits["read"] < IDLE_MAX and seen <= _limits["seen"]
+    if (not force and ok and time.time() - _limits["read"] < IDLE_MAX and seen <= _limits["seen"]
             and not any(w.get("resetsAt") and parse_ts(w["resetsAt"]).timestamp() <= time.time() for w in ok.get("windows", []))):
         _limits.update(until=time.time() + 300, v=ok)   # nothing used since the last reading: it still holds
         return ok
@@ -847,76 +1100,121 @@ def near(snaps, b):
 
 
 SNAP_SPAN = {"weeks": (timedelta(weeks=1), timedelta(weeks=10)), "blocks": (BLOCK, timedelta(weeks=2))}
+HEAVY_RE = {"claude": "opus|fable|mythos", "codex": "astra|gpt-5-6-sol", "antigravity": "neon|opus|fable|astra"}
 
 
-def record_limits(v):
+def snap_key(name, src):
+    return name if src == "claude" else f"{name}_{src}"
+
+
+def window_msgs(ix, src, kind, start, end=None):
+    rows = [m for m in ix.msgs if m["t"] >= start and (not end or m["t"] < end)]
+    if src == "antigravity" and (kind or "").startswith("gemini"):
+        return [m for m in rows if m["m"].startswith("gemini")]
+    if src == "antigravity" and (kind or "").startswith("3p"):
+        return [m for m in rows if not m["m"].startswith("gemini")]
+    return rows
+
+
+def pick_windows(v, src):
+    """Return (long_window, block_window) for recording limit capacity snapshots."""
+    wins = v.get("windows") or []
+    if src == "claude":
+        return (next((w for w in wins if w["kind"] == "weekly_all"), None),
+                next((w for w in wins if w["kind"] == "session"), None))
+    if src == "antigravity":
+        return (next((w for w in wins if w.get("kind") == "gemini-weekly"), None)
+                or next((w for w in wins if (w.get("minutes") or 0) >= 10080), None),
+                next((w for w in wins if w.get("kind") == "gemini-5h"), None)
+                or next((w for w in wins if w.get("minutes") == 300), None))
+    longs = [w for w in wins if (w.get("minutes") or 0) >= 10080]
+    long_w = max(longs, key=lambda w: w["minutes"]) if longs else None
+    short_w = next((w for w in wins if w.get("minutes") == 300), None)
+    return long_w, short_w
+
+
+def record_limits(v, src="claude"):
     """Save each limit window's percent with the local tokens and cost counted at that moment, so tokens / pct
-    is what a full window holds (Anthropic doesn't publish it). Called on every plan reading, the bot's included.
-    Usage from claude.ai or other machines counts toward the percent but isn't in these logs: a lower bound."""
-    if v.get("stale"):   # an old reading may belong to a window that has already reset
+    is what a full window holds. Called on every plan reading, the bot's included.
+    Usage from web apps or other machines counts toward the percent but isn't in these logs: a lower bound."""
+    if v.get("stale") or src not in SOURCES:   # an old reading may belong to a window that has already reset
         return
-    INDEX.refresh()
+    ix = SOURCES[src]
+    ix.refresh()
     local = read_local()
-    for name, kind in (("weeks", "weekly_all"), ("blocks", "session")):
-        w = next((w for w in v.get("windows", []) if w["kind"] == kind), None)
-        reset, pct = w and parse_ts(w["resetsAt"]), w and w["pct"]
+    long_w, short_w = pick_windows(v, src)
+    for name, w in (("weeks", long_w), ("blocks", short_w)):
+        reset, pct = w and parse_ts(w.get("resetsAt")), w and w.get("pct")
         if not reset or not pct:
             continue
-        span, keep_for = SNAP_SPAN[name]
-        snaps = local.get(name, {})
+        span = timedelta(minutes=w["minutes"]) if name == "weeks" and w.get("minutes") else SNAP_SPAN[name][0]
+        keep_for = max(SNAP_SPAN[name][1], span * 6)
+        skey = snap_key(name, src)
+        snaps = local.get(skey, {})
         key, old = near(snaps, reset)
         if old and old["pct"] == pct:
             continue
-        rows = [m for m in INDEX.msgs if m["t"] >= reset - span]
+        rows = window_msgs(ix, src, w.get("kind"), reset - span)
         snaps = {k: x for k, x in snaps.items() if k != key and parse_ts(k) > reset - keep_for}
         snaps[key or reset.isoformat()] = {"pct": pct, "tok": sum(m["tok"] for m in rows), "cost": sum(m["c"] for m in rows)}
-        save_local(**{name: snaps})
+        save_local(**{skey: snaps})
 
 
-def limit_weeks(reset, n=8):
-    """Local tokens and cost of each of the last n weekly-limit windows, with the weekly percent last seen in it."""
-    snaps = read_local().get("weeks", {})
+def limit_weeks(reset, src="claude", span_min=10080, kind=None, n=8):
+    """Local tokens and cost of each of the last n long-limit windows, with the percent last seen in it."""
+    snaps = read_local().get(snap_key("weeks", src), {})
     anchor = reset or max(map(parse_ts, snaps), default=None)
     if not anchor:
         return []
+    ix, span = SOURCES[src], timedelta(minutes=span_min or 10080)
     out = []
     for k in range(n):
-        b = anchor - timedelta(weeks=k)
-        s = tok_sum(m for m in INDEX.msgs if b - timedelta(weeks=1) <= m["t"] < b)
+        b = anchor - span * k
+        s = tok_sum(window_msgs(ix, src, kind, b - span, b))
         if not s["calls"] and k:
             continue
-        out.append({"end": b.isoformat(), "tokens": s["total"], "cost": s["cost"], "calls": s["calls"],
-                    "seen": near(snaps, b)[1]})
+        out.append({"end": b.isoformat(), "minutes": span_min or 10080, "tokens": s["total"], "cost": s["cost"],
+                    "calls": s["calls"], "seen": near(snaps, b)[1]})
     return out
 
 
-def limits():
-    v = dict(plan_limits())
-    v["windows"] = [{**w, "minutes": 300 if w["group"] == "session" else 10080} for w in v.get("windows", [])]
-    week = next((w for w in v.get("windows", []) if w["kind"] == "weekly_all"), None)
-    reset = week and parse_ts(week["resetsAt"])
-    cut = reset - timedelta(days=7) if reset else datetime.now().astimezone() - timedelta(days=7)
-    rows = [m for m in INDEX.msgs if m["t"] >= cut]
+def usage_signals(ix, cut, src):
+    rows = [m for m in ix.msgs if m["t"] >= cut]
     tot, cost, per = sum(m["tok"] for m in rows) or 1, sum(m["c"] for m in rows) or 1, Counter()
     for m in rows:
         per[m["s"]] += m["tok"]
     top = per.most_common(1)
-    s = top and INDEX.sessions.get(top[0][0])
-    v["signals"] = {
+    s = top and ix.sessions.get(top[0][0])
+    heavy = HEAVY_RE.get(src, "opus|fable|mythos|astra|neon")
+    return {
         "since": cut.isoformat(),
         "bigCtx": sum(m["tok"] for m in rows if m["i"] + m["w"] + m["r"] > 150_000) / tot,
-        "heavy": sum(m["c"] for m in rows if re.search("opus|fable|mythos", m["m"])) / cost,
+        "heavy": sum(m["c"] for m in rows if re.search(heavy, m["m"])) / cost,
         "sub": sum(m["tok"] for m in rows if m["sub"]) / tot,
         "top": s and {"id": s["id"], "title": s["title"] or s["prompt"] or s["id"], "share": top[0][1] / tot},
     }
+
+
+def renewal_info(src="claude"):
+    key = "renewal" if src == "claude" else f"renewal_{src}"
+    renewal = parse_ts(read_local().get(key))
+    if not renewal:
+        return {}
+    anchor, now = renewal.astimezone(timezone.utc), datetime.now(timezone.utc)
+    return {"periodStart": period_start(anchor, now).isoformat(), "renewsAt": next_renewal(anchor, now).isoformat()}
+
+
+def limits(force=False):
+    v = dict(plan_limits(force))
+    v["windows"] = [{**w, "minutes": 300 if w["group"] == "session" else 10080} for w in v.get("windows", [])]
+    week = next((w for w in v.get("windows", []) if w["kind"] == "weekly_all"), None)
+    reset = week and parse_ts(week["resetsAt"])
+    cut = reset - timedelta(days=7) if reset else datetime.now().astimezone() - timedelta(days=7)
+    v["signals"] = usage_signals(INDEX, cut, "claude")
     v["block"] = blocks_now(INDEX.msgs)
-    record_limits(v)
-    v["weeks"] = limit_weeks(reset)
-    renewal = parse_ts(read_local().get("renewal"))   # set by hand: only claude.ai's billing page knows it
-    if renewal:
-        anchor, now = renewal.astimezone(timezone.utc), datetime.now(timezone.utc)
-        v["periodStart"] = period_start(anchor, now).isoformat()
-        v["renewsAt"] = next_renewal(anchor, now).isoformat()
+    record_limits(v, "claude")
+    v["weeks"] = limit_weeks(reset, "claude")
+    v.update(renewal_info("claude"))
     return v
 
 
@@ -954,12 +1252,12 @@ def cli_due(src, v):
         or any(w.get("resetsAt") and parse_ts(w["resetsAt"]).timestamp() <= now for w in v.get("windows", [])))
 
 
-def cli_limits(src):
+def cli_limits(src, force=False):
     """Codex / Antigravity limits: at once the last reading, while the tool's CLI is asked in the background when that
     is due ("busy"). Codex also logs the limits with every response; whichever is newer counts."""
     state, v = _cli[src], read_local().get("limits_" + src) or {}
     with _cli_lock:
-        if not state["busy"] and cli_due(src, v):
+        if not state["busy"] and (force or cli_due(src, v)):
             state["busy"] = True
             threading.Thread(target=ask_cli, args=(src,), daemon=True).start()
     logged = max((f["limits"] for _, f in list(SOURCES[src].files.values()) if f and f.get("limits")), key=lambda x: x["at"], default=None)
@@ -967,7 +1265,17 @@ def cli_limits(src):
         v = logged
     if state["err"]:
         v = {**v, ("stale" if v else "error"): state["err"]}
-    return {"windows": [], **v, "busy": state["busy"]}
+    out = {"windows": [], **v, "busy": state["busy"]}
+    ix = SOURCES[src]
+    long_w, _ = pick_windows(out, src)
+    _, cut = main_window(out)
+    out["signals"] = usage_signals(ix, cut, src)
+    out["block"] = blocks_now(ix.msgs)
+    record_limits(out, src)
+    reset = long_w and parse_ts(long_w.get("resetsAt"))
+    out["weeks"] = limit_weeks(reset, src, (long_w or {}).get("minutes") or 10080, (long_w or {}).get("kind"))
+    out.update(renewal_info(src))
+    return out
 
 
 def limit_history(src, w):
@@ -988,7 +1296,16 @@ def main_window(lim):
     return None, now - timedelta(days=7)
 
 
-PLAN_PRICE = {"pro": 20, "max": 100}   # USD a month; "planPrice" in local.json overrides it (Max 20x is 200)
+PLAN_PRICE = {"pro": 20, "plus": 20, "max": 100, "team": 25, "free": 0}   # USD a month; "planPrice" / "planPrice_<src>" in local.json overrides it
+
+
+def plan_price(src, plan, local):
+    key = "planPrice" if src == "claude" else f"planPrice_{src}"
+    if key in local:
+        return local[key]
+    if src == "codex" and plan == "pro":
+        return 200
+    return PLAN_PRICE.get((plan or "").lower())
 
 
 def analysis(src="claude"):
@@ -1048,11 +1365,12 @@ def analysis(src="claude"):
                             key=lambda p: -p["cost"] / p["turns"])[:12],
         "errTools": tools.most_common(10), "errDays": sorted(errs.items()),
     }
-    if not claude:
+    if src == "all":
         return out
 
-    # the cards built on Claude's own plan windows and prices
-    cycles, renewal = [], parse_ts(local.get("renewal"))
+    # cards built on each tool's own plan windows and prices
+    cycles, rkey = [], "renewal" if claude else f"renewal_{src}"
+    renewal = parse_ts(local.get(rkey))
     if renewal:
         anchor = renewal.astimezone(timezone.utc)
         start = period_start(anchor, datetime.now(timezone.utc))
@@ -1062,10 +1380,10 @@ def analysis(src="claude"):
             c = sum(m["c"] for m in ix.msgs if a <= m["t"] < b)
             if c or not k:
                 cycles.append({"start": a.isoformat(), "end": b.isoformat(), "cost": c})
-    blocks = sorted(local.get("blocks", {}).items(), reverse=True)[:12]
+    blocks = sorted(local.get(snap_key("blocks", src), {}).items(), reverse=True)[:12]
     return out | {
         "weeks": lim.get("weeks", []), "plan": lim.get("plan"),
-        "price": local.get("planPrice") or PLAN_PRICE.get(lim.get("plan")), "cycles": cycles,
+        "price": plan_price(src, lim.get("plan"), local), "cycles": cycles,
         "blocks": [{"end": k, **x} for k, x in blocks],
     }
 
@@ -1168,15 +1486,16 @@ class Handler(BaseHTTPRequestHandler):
             "/api/sources": lambda: [k for k, x in SOURCES.items() if k == "claude" or x.find()],
             "/api/overview": lambda: overview(window(q), src),
             "/api/projects": lambda: projects(window(q), ix),
-            "/api/limits": lambda: limits() if src == "claude" else cli_limits(src),
+            "/api/limits": lambda: limits(q.get("refresh") == "1") if src == "claude" else cli_limits(src, q.get("refresh") == "1"),
             "/api/analysis": lambda: analysis(src),
             "/api/version": version,
             "/api/sessions": lambda: sessions(q.get("q"), q.get("project"), int(q.get("limit") or 200),
                                               q.get("sort"), q.get("dir"), ix),
             "/api/session": lambda: session_detail(q.get("id", "")),
-            "/api/config": config,
+            "/api/subsession": lambda: sub_detail(q.get("id", ""), q.get("name", "")),
+            "/api/config": lambda: config("claude" if src == "all" else src),
             "/api/live": lambda: live(int(q.get("minutes") or 30), src),
-            "/api/dirs": run_dirs,
+            "/api/dirs": lambda: run_dirs(ix),
         }
         fn = routes.get(u.path)
         if not fn:
@@ -1218,7 +1537,7 @@ class Handler(BaseHTTPRequestHandler):
         """Claude Code hooks (curl from settings.json); refused for browser pages, which send Origin."""
         if not self.local_host():   # nothing is started or changed through the tunnel
             return self.send(403, {"error": "forbidden"})
-        page = {"/api/run": run_claude, "/api/settings": set_setting}.get(urlparse(self.path).path)
+        page = {"/api/run": run_tool, "/api/settings": set_setting}.get(urlparse(self.path).path)
         if page:
             return self.page_post(page)
         if urlparse(self.path).path == "/api/renewal":

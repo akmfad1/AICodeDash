@@ -91,6 +91,7 @@ def main():
             webbrowser.open(server.URL)
         return
     server.INDEX.refresh()
+    threading.Thread(target=server.ALL.refresh, daemon=True).start()
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     has_bot = bool(bot.TOKEN)
     if has_bot:

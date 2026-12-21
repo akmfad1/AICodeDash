@@ -88,15 +88,25 @@ def find_codex():
     return listing(p for d in ("sessions", "archived_sessions") for p in (CODEX / d).glob("**/*.jsonl"))
 
 
+_codex_titles = {"key": None, "map": {}}
+_codex_titles_lock = threading.Lock()
+
+
 def codex_title(sid):
-    title = None   # a renamed session is appended again: the last line wins
-    try:
-        for d in iter_json(CODEX / "session_index.jsonl"):
-            if d.get("id") == sid:
-                title = d.get("thread_name") or title
-    except OSError:
-        pass
-    return title
+    idx = CODEX / "session_index.jsonl"
+    key = stat_key(idx)
+    with _codex_titles_lock:
+        if key != _codex_titles["key"]:
+            titles = {}   # a renamed session is appended again: the last line wins
+            if key:
+                try:
+                    for d in iter_json(idx):
+                        if d.get("id") and d.get("thread_name"):
+                            titles[d["id"]] = d["thread_name"]
+                except OSError:
+                    pass
+            _codex_titles.update(key=key, map=titles)
+        return _codex_titles["map"].get(sid)
 
 
 def codex_text(item):
@@ -126,17 +136,37 @@ def parse_codex(path):
             t, pct = datetime.fromisoformat(ts).timestamp(), percents(s["limits"])
             if not log or log[-1][1] != pct or t - log[-1][0] >= 900:
                 log.append((t, pct))
+        elif t == "compacted":
+            s["compactions"].append({"t": ts, "trigger": "auto", "preTokens": None, "postTokens": None})
         elif t == "event_msg" and p.get("type") == "item_completed":
             item = p.get("item") or {}
-            if item.get("type") == "UserMessage":
+            kind = item.get("type")
+            if kind == "UserMessage":
                 s["turns"] += 1
                 s["turnTs"].append(ts)
                 if not s["prompt"]:
                     s["prompt"] = html.unescape(codex_text(item))[:200]
-            elif item.get("type") in ("FileChange", "WebSearch", "McpToolCall"):
-                s["tools"][item["type"]] += 1
+            elif kind in ("FileChange", "WebSearch", "McpToolCall"):
+                s["tools"][kind] += 1
+                if kind == "McpToolCall":
+                    srv = item.get("server") or "?"
+                    s["mcp"][srv] += 1
+                    if item.get("error") or item.get("status") == "failed":
+                        s["errors"] += 1
+                        s["errTs"].append((ts, f"mcp: {srv}"))
+            elif kind == "CommandExecution":
+                if item.get("status") == "failed" or item.get("exit_code") not in (None, 0):
+                    s["errors"] += 1
+                    s["errTs"].append((ts, "CommandExecution"))
         elif t == "response_item" and p.get("type") in ("function_call", "custom_tool_call"):
-            s["tools"][p.get("name") or "?"] += 1
+            name = p.get("name") or "?"
+            s["tools"][name] += 1
+            if name == "spawn_agent":
+                try:
+                    args = json.loads(p.get("arguments") or p.get("input") or "{}")
+                except ValueError:
+                    args = {}
+                s["agents"][args.get("agent_type") or "subagent"] += 1
     s["title"] = codex_title(s["session"])
     return s
 
@@ -208,7 +238,10 @@ def codex_limits():
             p.stdin.flush()
         send(id=0, method="initialize", params={"clientInfo": {"name": "aicodedash", "title": "AI Code Dash", "version": "1"}})
         for line in p.stdout:
-            d = json.loads(line)
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
             if d.get("id") == 0:
                 send(method="initialized", params={})
                 send(id=1, method="account/rateLimits/read")
@@ -242,7 +275,7 @@ def query(path, sql, *args):
     -wal / -shm files next to Antigravity's own."""
     wal = Path(f"{path}-wal")
     flag = "mode=ro" if wal.exists() and wal.stat().st_size else "immutable=1"
-    db = sqlite3.connect(f"{Path(path).as_uri()}?{flag}", uri=True)
+    db = sqlite3.connect(f"{Path(path).as_uri()}?{flag}", uri=True, timeout=1.5)
     try:
         return db.execute(sql, args).fetchall()
     finally:
@@ -275,27 +308,52 @@ def message(b):
     return out
 
 
+_agy_summaries = {"key": None, "map": {}}
+_agy_summaries_lock = threading.Lock()
+
+
 def agy_summary(cid):
-    """(title, first prompt, folder) of a conversation, from the app's list or the CLI's."""
-    title = prompt = folder = None
-    for d in AGY_DIRS:
-        f = d / "conversation_summaries.db"
-        if not f.exists():
-            continue
-        for t, p, uris in query(f, "select title, preview, workspace_uris from conversation_summaries where conversation_id = ?", cid):
-            title, prompt = title or t, prompt or p
-            uri = next(iter(json.loads(uris or "[]")), "")
-            folder = folder or drive(re.sub(r"^file:///(?=\w:)|^file://", "", unquote(uri)))
-    return title, prompt, folder
+    """(title, first prompt, folder) of a conversation, cached across all AGY_DIRS by db/wal mtime."""
+    files = [d / "conversation_summaries.db" for d in AGY_DIRS]
+    key = tuple((stat_key(f), stat_key(Path(f"{f}-wal"))) for f in files)
+    with _agy_summaries_lock:
+        if key != _agy_summaries["key"]:
+            out = {}
+            for f in files:
+                if not f.exists():
+                    continue
+                try:
+                    rows = query(f, "select conversation_id, title, preview, workspace_uris from conversation_summaries")
+                except sqlite3.Error:
+                    continue
+                for row_id, t, p, uris in rows:
+                    prev_t, prev_p, prev_f = out.get(row_id, (None, None, None))
+                    try:
+                        uri = next(iter(json.loads(uris or "[]")), "")
+                    except ValueError:
+                        uri = ""
+                    folder = drive(re.sub(r"^file:///(?=\w:)|^file://", "", unquote(uri))) if uri else None
+                    out[row_id] = (prev_t or t, prev_p or p, prev_f or folder)
+            _agy_summaries.update(key=key, map=out)
+        return _agy_summaries["map"].get(cid, (None, None, None))
 
 
 AGY_PROMPT, AGY_REPLY = 14, 15   # steps.step_type: a message the user typed, an answer of the model
 
 
+def _agy_json(raw):
+    try:
+        d = json.loads(raw.decode("utf-8", "replace"))
+        return d if isinstance(d, dict) else {}
+    except ValueError:
+        return {}
+
+
 def parse_antigravity(path):
-    """A conversation's model calls. The files have no published format; the field numbers below were worked out
-    from real ones and checked against the totals Antigravity keeps per generation. None when nothing was said."""
-    steps = query(path, "select step_type, metadata from steps order by idx")
+    """A conversation's model calls, tools, MCP, skills, subagents and errors. The files have no published format;
+    the field numbers below were worked out from real ones and checked against the totals Antigravity keeps per
+    generation. None when nothing was said."""
+    steps = query(path, "select step_type, metadata, error_details from steps order by idx")
     if not steps:
         return None
     labels = {}   # model number -> its name, e.g. "Gemini 3.8 Flash (High)"
@@ -307,7 +365,7 @@ def parse_antigravity(path):
     s = blank()
     s["session"], s["entry"] = path.stem, path.parent.parent.name
     s["title"], s["prompt"], s["cwd"] = agy_summary(path.stem)
-    for kind, meta in steps:
+    for kind, meta, err in steps:
         m = message(meta or b"")
         created = message(m.get(1, b"")).get(1)
         if not created:
@@ -317,6 +375,26 @@ def parse_antigravity(path):
         if kind == AGY_PROMPT:
             s["turns"] += 1
             s["turnTs"].append(ts)
+        call = message(m.get(4, b""))   # 2 tool name, 3 its input as JSON
+        tname, mcp_srv = None, None
+        if 2 in call:
+            tname = call[2].decode("utf-8", "replace")
+            s["tools"][tname] += 1
+            if tname == "call_mcp_tool" and 3 in call:
+                mcp_srv = _agy_json(call[3]).get("ServerName")
+                if mcp_srv:
+                    s["mcp"][mcp_srv] += 1
+            elif tname == "invoke_subagent":
+                inp = _agy_json(call[3]) if 3 in call else {}
+                s["agents"][inp.get("TypeName") or "subagent"] += 1
+            elif tname == "read_file" and 3 in call and b"SKILL.md" in call[3]:
+                inp = _agy_json(call[3])
+                p = inp.get("Path") or inp.get("AbsolutePath") or ""
+                if p.endswith("SKILL.md"):
+                    s["skills"][Path(p).parent.name] += 1
+        if err:
+            s["errors"] += 1
+            s["errTs"].append((ts, f"mcp: {mcp_srv}" if mcp_srv else (tname or "step")))
         u = message(m.get(9, b""))   # 1 model, 2 input, 3 output, 4 cache write, 5 cache read, 9 thinking, 11 response id
         if 11 in u:
             name, effort = re.fullmatch(r"(.*?)(?: \((.*)\))?", labels.get(u.get(1), f"model {u.get(1)}")).groups()
@@ -355,11 +433,19 @@ def agy_limits():
     """The limits as `agy -p /usage` reports them: answered by the CLI itself with its own login, no model is called."""
     exe = cli("agy")
     run = lambda *a: subprocess.run([exe, *a], stdin=subprocess.DEVNULL, capture_output=True, timeout=CLI_TIMEOUT,
-                                    creationflags=NO_WINDOW).stdout.decode("utf-8", "replace")
-    ver = re.search(r"(\d+)\.(\d+)\.(\d+)", run("--version"))
+                                    creationflags=NO_WINDOW)
+    ver_out = run("--version").stdout.decode("utf-8", "replace")
+    ver = re.search(r"(\d+)\.(\d+)\.(\d+)", ver_out)
     if not ver or tuple(map(int, ver.groups())) < (1, 1, 11):   # the first release with /usage in print mode
         raise NoUsageCommand("این نسخه agy دستور /usage ندارد؛ با agy update آن را به‌روز کنید")
-    j = json.loads(run("-p", "/usage", "--output-format", "json"))
+    res = run("-p", "/usage", "--output-format", "json")
+    out, err_txt = res.stdout.decode("utf-8", "replace").strip(), res.stderr.decode("utf-8", "replace").strip()
+    start = out.find("{")
+    try:
+        j = json.loads(out[start:] if start >= 0 else out)
+    except ValueError:
+        why = (err_txt or out or f"exit {res.returncode}")[:180]
+        raise ValueError(f"پاسخ agy قابل خواندن نبود: {why}")
     if (j.get("command") or {}).get("name") != "usage":
         raise NoUsageCommand("agy دستور /usage را نشناخت")
     groups = (j["command"].get("data") or {}).get("groups")

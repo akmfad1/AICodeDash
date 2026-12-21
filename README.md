@@ -258,9 +258,9 @@ release.bat 1.2.3
 
 AI Code Dash is a small local dashboard for AI coding tools: [Claude Code](https://code.claude.com) and, if installed,
 OpenAI Codex and Google Antigravity. It shows the plan limits of all three side by side, and cost and token estimates,
-projects, sessions, conversations and analysis for each tool or all together. Skills, MCP usage and configuration are for
-Claude Code only. An optional Telegram bot warns about the limits of all three, and can follow, start and approve Claude
-Code runs from your phone.
+projects, sessions, conversations, skills, MCP usage, configuration and analysis for each tool or all together. An optional
+Telegram bot warns about the limits of all three, and can follow, start and approve Claude Code, Codex and Antigravity runs
+from your phone.
 **The interface is in Persian (right-to-left).** Windows only.
 
 AI Code Dash is an independent project, formerly named ClaudeDash, not affiliated with or endorsed by

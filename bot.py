@@ -443,7 +443,11 @@ class CodexRun(RpcRun):
     def result(self, method, r):
         if method == "initialize":
             self.write({"jsonrpc": "2.0", "method": "initialized", "params": {}})
-            self.call("thread/resume", threadId=self.sid, excludeTurns=True) if self.sid else self.call("thread/start", cwd=self.cwd)
+            if self.sid:
+                self.call("thread/resume", threadId=self.sid, excludeTurns=True)
+            else:
+                opts = {k: v for k, v in (("model", CFG.get("codex_model")), ("effort", CFG.get("codex_effort"))) if v}
+                self.call("thread/start", cwd=self.cwd, **opts)
         elif method in ("thread/start", "thread/resume"):
             self.opened(r["thread"]["id"])
         elif method == "turn/start":
@@ -558,10 +562,15 @@ class AntigravityRun(RpcRun):
         self.say_buf()
         c = p["toolCall"]
         raw = "" if c.get("name") == "run_command" else json.dumps(c.get("rawInput"), ensure_ascii=False)[:800]
-        return ask(self, i, {"tool_name": c.get("name") or c.get("kind"), "text": f"{c.get('title') or ''}\n{raw}".strip()})
+        keep = any(o.get("kind") == "allow_always" for o in p.get("options") or [])
+        return ask(self, i, {"tool_name": c.get("name") or c.get("kind"), "text": f"{c.get('title') or ''}\n{raw}".strip(),
+                             "permission_suggestions": [{}] if keep else None})
 
     def verdict(self, method, p, resp, ok):
-        opt = next((o["optionId"] for o in p["options"] if o["kind"] == ("allow_once" if ok else "reject_once")), None)
+        want = "allow_always" if ok and "updatedPermissions" in resp else "allow_once" if ok else "reject_once"
+        opt = next((o["optionId"] for o in p["options"] if o["kind"] == want), None)
+        if not opt and want == "allow_always":
+            opt = next((o["optionId"] for o in p["options"] if o["kind"] == "allow_once"), None)
         return {"outcome": {"outcome": "selected", "optionId": opt} if opt else {"outcome": "cancelled"}}
 
 
@@ -833,8 +842,16 @@ def cmd_usage(_=""):
         lines.append(f"\n{MARKS[src]} {TOOLS[src]}" + (f" ({ago(v['at'])})" if v.get("at") else ""))
         why = v.get("error") or v.get("stale")
         lines += [f"⚠️ {why}"] if why else []
-        lines += [f"{window_name(w)}: {fa(w['pct'])}٪  {bar(w['pct'])}\n   ریست {when(w['resetsAt'])}"
-                  for w in v["windows"] if w["pct"] is not None]
+        wins = [w for w in v["windows"] if w["pct"] is not None]
+        lines += [f"{window_name(w)}: {fa(w['pct'])}٪  {bar(w['pct'])}\n   ریست {when(w['resetsAt'])}" for w in wins]
+        if not wins and v.get("busy"):
+            lines.append("⏳ در حال خواندن لیمیت…")
+        b, s = v.get("block") or {}, v.get("signals") or {}
+        if b.get("active"):
+            lines.append(f"پنجره فعلی (برآورد محلی): {tok(b['total'])} توکن · {usd(b['cost'])}")
+        if s.get("top"):
+            lines.append(f"زمینه بالای ۱۵۰ هزار {fa(s['bigCtx'] * 100)}٪ · مدل سنگین {fa(s['heavy'] * 100)}٪"
+                         f" · پرمصرف‌ترین: {short(s['top']['title'], 35)} ({fa(s['top']['share'] * 100)}٪)")
     send("\n".join(lines))
 
 
@@ -853,10 +870,15 @@ def legend():
 
 
 def cmd_today(_=""):
-    lines = []
-    for src in used():
+    lines, tools = [], used()
+    for src in tools:
         o = dash.overview(dash.window({"days": "30"}), src)
-        lines += [f"\n{MARKS[src]} {TOOLS[src]}"] if len(used()) > 1 else []
+        lines += [f"\n{MARKS[src]} {TOOLS[src]}"] if len(tools) > 1 else []
+        lines += [f"{n}: {usd(x['cost'])} · {tok(x['total'])} توکن · {fa(x['calls'])} فراخوانی"
+                  for n, x in (("امروز", o["today"]), ("۷ روز", o["week"]), ("۳۰ روز", o["month"]))]
+    if len(tools) > 1:
+        o = dash.overview(dash.window({"days": "30"}), "all")
+        lines.append("\n📊 مجموع")
         lines += [f"{n}: {usd(x['cost'])} · {tok(x['total'])} توکن · {fa(x['calls'])} فراخوانی"
                   for n, x in (("امروز", o["today"]), ("۷ روز", o["week"]), ("۳۰ روز", o["month"]))]
     send("\n".join(lines).strip())
@@ -1232,6 +1254,7 @@ def tool_windows():
         if not ix.files:   # not used on this PC
             continue
         v = dash.cli_limits(src)
+        dash.record_limits(v, src)
         for w in [] if v.get("stale") else v["windows"]:
             reset = dash.parse_ts(w.get("resetsAt"))
             if w["pct"] is None or reset and reset <= now:

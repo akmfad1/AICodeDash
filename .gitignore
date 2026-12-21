@@ -13,3 +13,4 @@ frpc.toml
 HUB-ADD-USER.txt
 statusline.json
 statusline.tmp
+index.cache.db*
