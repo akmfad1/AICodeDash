@@ -47,6 +47,9 @@ class TestPricing(unittest.TestCase):
         for m in ("claude-opus-5-5", "gpt-6-3-astra", "codex-auto-review", "gemini-4-neon", "gemini-neon", "gemini-hydrogen"):
             self.assertIn(m, server.PRICING)
             self.assertGreater(server.cost_of(m, 1000, 500, 0, 0, 2000), 0.0)
+        # Prefix fallback for dated/suffixed variants
+        self.assertEqual(server.cost_of("gemini-4-neon-001", 1000, 500, 0, 0, 2000),
+                         server.cost_of("gemini-4-neon", 1000, 500, 0, 0, 2000))
 
     def test_unknown_model_zero(self):
         self.assertEqual(server.cost_of("nonexistent-model-xyz", 1000, 1000, 0, 0, 0), 0.0)

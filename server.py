@@ -57,8 +57,17 @@ def parse_ts(s):
         return None
 
 
-def cost_of(model, i, o, w5, w1, r):
+def price_of(model):
     p = PRICING.get(model)
+    if p or not model:
+        return p
+    # longest matching prefix handles dated or suffixed variants (e.g. gemini-4-neon-001)
+    hit = max((k for k in PRICING if model.startswith(k + "-")), key=len, default=None)
+    return PRICING.get(hit)
+
+
+def cost_of(model, i, o, w5, w1, r):
+    p = price_of(model)
     if not p:
         return 0.0
     pin, pout, pread = p
@@ -375,7 +384,7 @@ def by_model(rows):
     models = defaultdict(list)
     for m in rows:
         models[(m["m"], m["adv"])].append(m)
-    return sorted(({"model": k, "advisor": a, "known": k in PRICING, **tok_sum(v)} for (k, a), v in models.items()),
+    return sorted(({"model": k, "advisor": a, "known": bool(price_of(k)), **tok_sum(v)} for (k, a), v in models.items()),
                   key=lambda x: -x["total"])
 
 

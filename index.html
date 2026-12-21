@@ -96,9 +96,20 @@ main>.src{display:none}
 .tips li{padding:6px 0;border-bottom:1px solid var(--border);display:flex;gap:8px;align-items:baseline}
 .tips li:last-child{border:0}
 .tips .dot{flex:none}
-.custom{display:inline-flex;gap:6px;align-items:center;font-size:13px}
-.custom input{width:104px;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:4px 8px;text-align:center}
+.custom{display:inline-flex;gap:6px;align-items:center;font-size:13px;position:relative;flex-wrap:wrap}
+.custom input{width:108px;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:4px 8px;text-align:center;direction:ltr}
 .custom input.bad{border-color:var(--crit)}
+#jcal{position:fixed;z-index:20;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px;width:252px;box-shadow:0 8px 28px rgb(0 0 0 / .22);display:none;font-size:12.5px}
+#jcal .jh{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:4px}
+#jcal .jh button{background:none;border:1px solid var(--border);border-radius:7px;padding:2px 9px;cursor:pointer}
+#jcal .jh button:hover{background:var(--surface-2)}
+#jcal .jg{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}
+#jcal .jw{color:var(--ink-3);font-size:11px;padding:3px 0}
+#jcal .jd{border:0;background:none;padding:5px 0;border-radius:7px;cursor:pointer}
+#jcal .jd:hover{background:var(--surface-2)}
+#jcal .jd.sel{background:var(--s1);color:#fff;font-weight:700}
+#jcal .jd.tod{outline:1px solid var(--s1)}
+.hook-help{margin-top:10px} .hook-help summary{cursor:pointer;color:var(--s1);font-size:12.5px} .hook-help pre{margin:8px 0 0}
 .hb{display:grid;grid-template-columns:minmax(90px,38%) 1fr auto;gap:6px 10px;align-items:center}
 .hb .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:ltr;text-align:right}
 .hb .t{height:12px;background:var(--surface-2);border-radius:4px;overflow:hidden}
@@ -189,7 +200,7 @@ pre{white-space:pre-wrap;word-break:break-word;background:var(--surface-2);paddi
       <button class="back" id="refLim" title="تازه‌سازی لیمیت‌ها" aria-label="تازه‌سازی لیمیت‌ها" style="display:none">↻</button>
       <span id="adv"></span>
       <div class="seg" id="range"></div>
-      <span class="custom" id="custom">از <input id="jfrom" placeholder="۱۴۰۵/۰۹/۰۱" inputmode="numeric"> تا <input id="jto" placeholder="۱۴۰۵/۰۹/۳۰" inputmode="numeric"> <button class="back" id="japply">اعمال</button></span>
+      <span class="custom" id="custom">از <input type="text" id="jfrom" dir="ltr" autocomplete="off" placeholder="۱۴۰۵/۰۹/۰۱" title="تاریخ شمسی (مثلاً 1405/09/01) یا انتخاب از تقویم"> تا <input type="text" id="jto" dir="ltr" autocomplete="off" placeholder="۱۴۰۵/۰۹/۳۰" title="تاریخ شمسی (مثلاً 1405/09/30) یا انتخاب از تقویم"> <button class="back" id="japply">اعمال</button></span>
       <button class="back" id="theme" title="تغییر پوسته" aria-label="تغییر پوسته">◐</button>
     </div>
     <div id="view"></div>
@@ -197,6 +208,7 @@ pre{white-space:pre-wrap;word-break:break-word;background:var(--surface-2);paddi
   </main>
 </div>
 <div id="tip"></div>
+<div id="jcal" role="dialog" aria-label="تقویم شمسی"></div>
 <script>
 const TABS = [
   ['overview','نمای کلی'],['analysis','آنالیز'],['projects','پروژه‌ها'],['sessions','نشست‌ها'],
@@ -252,10 +264,24 @@ const jstr = d => toFa(g2j(d).map((n, i) => i ? String(n).padStart(2, '0') : n).
 const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const isoDate = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m-1, d, 12); };
 function parseJ(s){
-  s = s.replace(/[۰-۹]/g, c => c.charCodeAt(0) - 1776).replace(/[٠-٩]/g, c => c.charCodeAt(0) - 1632).trim();
-  const m = s.match(/^(\d{4})\D(\d{1,2})\D(\d{1,2})$/);
-  return m && +m[2] >= 1 && +m[2] <= 12 && +m[3] >= 1 && +m[3] <= 31 ? j2g(+m[1], +m[2], +m[3]) : null;
+  s = String(s || '').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
+    .replace(/[۰-۹]/g, c => c.charCodeAt(0) - 1776).replace(/[٠-٩]/g, c => c.charCodeAt(0) - 1632).trim();
+  let y, mo, d;
+  const compact = s.match(/^(\d{4})(\d{2})(\d{2})$/);
+  const parts = s.match(/^(\d{2,4})\s*[^\d\s]?\s*(\d{1,2})\s*[^\d\s]?\s*(\d{1,2})$/);
+  if (compact) [, y, mo, d] = compact.map(Number);
+  else if (parts) [, y, mo, d] = parts.map(Number);
+  else return null;
+  if (y < 100) y += 1400;
+  if (y >= 1900 && y <= 2100 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31) {
+    const g = new Date(y, mo - 1, d, 12);
+    return g.getFullYear() === y && g.getMonth() === mo - 1 && g.getDate() === d ? g : null;
+  }
+  return mo >= 1 && mo <= 12 && d >= 1 && d <= 31 ? j2g(y, mo, d) : null;
 }
+const JMONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];
+const JWDAYS = ['ش','ی','د','س','چ','پ','ج'];
+function jMonthDays(y, m){ return m <= 6 ? 31 : m <= 11 ? 30 : j2g(y, 12, 30) ? 30 : 29; }
 
 // ---------- format
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -901,7 +927,14 @@ V.config = async () => {
       .map(v => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(v ? NAMES[v] || v : none)}</option>`).join('')}</select>`;
   };
   const row = (label, key, none = 'پیش‌فرض') => `<dt>${label}</dt><dd>${pick(key, none)}</dd>`;
-  const hookCard = `<div class="card mt"><h3 class="split">Hookها (${fa(c.hooks.length)}) <span>${hookBadges}</span></h3>${table([['رویداد', h => `<span class="ltr">${esc(h.event)}</span>`],['دسته / matcher', h => `<span class="ltr small">${esc(h.matcher||'*')}</span>`],['دستور', h => `<span class="ltr small">${esc(h.command)}</span>`]], c.hooks)}</div>`;
+  const missingHooks = Object.entries(c.hookStatus || {}).filter(([, ok]) => !ok).map(([k]) => k);
+  const hookSnippets = {
+    claude: `// ~/.claude/settings.json -> "hooks":\n"PermissionRequest": [{"matcher": "*", "hooks": [{"type": "command", "timeout": 960, "command": "curl.exe -s --noproxy 127.0.0.1 --max-time 950 -X POST http://127.0.0.1:4848/api/hook/permission -H \\"Content-Type: application/json\\" --data-binary \\"@-\\" || true"}]}],\n"Stop": [{"hooks": [{"type": "command", "timeout": 960, "command": "curl.exe -sf --noproxy 127.0.0.1 --max-time 950 -X POST http://127.0.0.1:4848/api/hook/stop -H \\"Content-Type: application/json\\" --data-binary \\"@-\\" || true"}]}]`,
+    codex: `// ~/.codex/hooks.json:\n{"hooks": {\n  "PermissionRequest": [{"matcher": "*", "hooks": [{"type": "command", "timeout": 960, "command": "curl.exe -sf --noproxy 127.0.0.1 --max-time 950 -X POST http://127.0.0.1:4848/api/hook/codex/permission -H \\"Content-Type: application/json\\" --data-binary \\"@-\\"; exit 0"}]}],\n  "Stop": [{"hooks": [{"type": "command", "timeout": 960, "command": "curl.exe -sf --noproxy 127.0.0.1 --max-time 950 -X POST http://127.0.0.1:4848/api/hook/codex/stop -H \\"Content-Type: application/json\\" --data-binary \\"@-\\"; exit 0"}]}]\n}}`,
+    antigravity: `// ~/.gemini/config/hooks.json:\n{"aicodedash": {"Stop": [{"type": "command", "timeout": 960, "command": "curl.exe -sf --noproxy 127.0.0.1 --max-time 950 -X POST http://127.0.0.1:4848/api/hook/antigravity/stop -H \\"Content-Type: application/json\\" --data-binary \\"@-\\" || exit 0"}]}}`,
+  };
+  const hookHelp = missingHooks.length && hookSnippets[st.src] ? `<details class="hook-help"><summary>راهنمای نصب هوک‌های ربات (${esc(missingHooks.join('، '))})</summary><pre id="hookSnip">${esc(hookSnippets[st.src])}</pre><button class="back small mt" id="copyHook">کپی تنظیمات هوک</button></details>` : '';
+  const hookCard = `<div class="card mt"><h3 class="split">Hookها (${fa(c.hooks.length)}) <span>${hookBadges}</span></h3>${table([['رویداد', h => `<span class="ltr">${esc(h.event)}</span>`],['دسته / matcher', h => `<span class="ltr small">${esc(h.matcher||'*')}</span>`],['دستور', h => `<span class="ltr small">${esc(h.command)}</span>`]], c.hooks)}${hookHelp}</div>`;
   const docCard = `<div class="card"><h3>${esc(c.docName || 'دستورالعمل سراسری')}</h3><pre dir="auto" style="direction:rtl;text-align:right;font-family:Vazirmatn,Tahoma">${esc(c.claudeMd || '—')}</pre></div>`;
 
   if (st.src === 'codex') {
@@ -966,16 +999,20 @@ V.config = async () => {
   </div>`;
 };
 
-V.config.after = () => document.querySelectorAll('select.set').forEach(el => el.onchange = async () => {
-  const bool = {true: true, false: false};
-  try {
-    const r = await fetch('/api/settings', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-AICodeDash': '1'},
-      body: JSON.stringify({src: st.src, key: el.dataset.key, plugin: el.dataset.plugin, value: el.value in bool ? bool[el.value] : el.value || null})});
-    if (!r.ok) throw new Error((await r.json()).error || r.status);
-    el.blur(); await render(true);
-    $('#setMsg').textContent = 'ذخیره شد؛ از نشست تازه به کار می‌رود.';
-  } catch (e) { $('#setMsg').textContent = 'خطا: ' + e.message; }
-});
+V.config.after = () => {
+  const cp = $('#copyHook');
+  if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText($('#hookSnip').textContent); cp.textContent = '✓ کپی شد'; } catch {} };
+  document.querySelectorAll('select.set').forEach(el => el.onchange = async () => {
+    const bool = {true: true, false: false};
+    try {
+      const r = await fetch('/api/settings', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-AICodeDash': '1'},
+        body: JSON.stringify({src: st.src, key: el.dataset.key, plugin: el.dataset.plugin, value: el.value in bool ? bool[el.value] : el.value || null})});
+      if (!r.ok) throw new Error((await r.json()).error || r.status);
+      el.blur(); await render(true);
+      $('#setMsg').textContent = 'ذخیره شد؛ از نشست تازه به کار می‌رود.';
+    } catch (e) { $('#setMsg').textContent = 'خطا: ' + e.message; }
+  });
+};
 
 V.live = async () => {
   const l = await api('/api/live?minutes=30&src=' + st.src), tool = x => st.src === 'all' ? SRC[x.src][0] + ' · ' : '';
@@ -1061,11 +1098,57 @@ function applyCustom(){
   const f = parseJ($('#jfrom').value), t = parseJ($('#jto').value);
   $('#jfrom').classList.toggle('bad', !f); $('#jto').classList.toggle('bad', !t);
   if (!f || !t) return;
+  hideCal();
   [st.from, st.to] = f <= t ? [iso(f), iso(t)] : [iso(t), iso(f)];
   save(); paintRange(); render();
 }
 $('#japply').onclick = applyCustom;
-$('#custom').onkeydown = e => e.key === 'Enter' && applyCustom();
+$('#custom').onkeydown = e => { if (e.key === 'Enter') applyCustom(); else if (e.key === 'Escape') hideCal(); };
+// Jalali calendar popup for #jfrom and #jto
+const jcal = $('#jcal');
+let calInput = null, calY = 1405, calM = 9;
+function hideCal(){ jcal.style.display = 'none'; calInput = null; }
+function drawCal(){
+  if (!calInput) return;
+  const sel = parseJ(calInput.value), selJ = sel ? g2j(sel) : null, todJ = g2j(new Date());
+  const first = j2g(calY, calM, 1), pad = (first.getDay() + 1) % 7, days = jMonthDays(calY, calM);
+  let cells = JWDAYS.map(w => `<div class="jw">${w}</div>`).join('') + '<div></div>'.repeat(pad);
+  for (let d = 1; d <= days; d++) {
+    const isSel = selJ && selJ[0] === calY && selJ[1] === calM && selJ[2] === d;
+    const isTod = todJ[0] === calY && todJ[1] === calM && todJ[2] === d;
+    cells += `<button type="button" class="jd${isSel ? ' sel' : ''}${isTod ? ' tod' : ''}" data-jd="${d}">${fa(d)}</button>`;
+  }
+  jcal.innerHTML = `<div class="jh"><button type="button" data-jm="-1" title="ماه قبل">‹</button><b>${JMONTHS[calM - 1]} ${toFa(calY)}</b><button type="button" data-jm="1" title="ماه بعد">›</button></div><div class="jg">${cells}</div>`;
+  const r = calInput.getBoundingClientRect();
+  jcal.style.display = 'block';
+  jcal.style.left = Math.max(8, Math.min(r.left, innerWidth - jcal.offsetWidth - 8)) + 'px';
+  jcal.style.top = Math.min(r.bottom + 6, innerHeight - jcal.offsetHeight - 8) + 'px';
+}
+function openCal(el){
+  calInput = el;
+  const dt = parseJ(el.value) || new Date();
+  [calY, calM] = g2j(dt);
+  drawCal();
+}
+['jfrom', 'jto'].forEach(id => {
+  const el = $('#' + id);
+  el.addEventListener('focus', () => { el.select(); openCal(el); });
+  el.addEventListener('click', () => openCal(el));
+  el.addEventListener('input', () => { el.classList.remove('bad'); const dt = parseJ(el.value); if (dt) { [calY, calM] = g2j(dt); drawCal(); } });
+});
+jcal.addEventListener('mousedown', e => e.preventDefault());   // keep input focused when clicking calendar
+jcal.addEventListener('click', e => {
+  const mv = e.target.closest('[data-jm]');
+  if (mv) { calM += +mv.dataset.jm; if (calM < 1) { calM = 12; calY--; } else if (calM > 12) { calM = 1; calY++; } return drawCal(); }
+  const db = e.target.closest('[data-jd]');
+  if (db && calInput) {
+    calInput.value = toFa(`${calY}/${String(calM).padStart(2, '0')}/${String(+db.dataset.jd).padStart(2, '0')}`);
+    calInput.classList.remove('bad');
+    if (calInput.id === 'jfrom') { $('#jto').focus(); }
+    else { applyCustom(); }
+  }
+});
+document.addEventListener('mousedown', e => { if (calInput && !jcal.contains(e.target) && !$('#custom').contains(e.target)) hideCal(); });
 const applyTheme = () => st.theme ? document.documentElement.dataset.theme = st.theme : delete document.documentElement.dataset.theme;
 $('#theme').onclick = () => { st.theme = ({undefined:'dark', dark:'light', light:undefined})[st.theme]; applyTheme(); save(); };
 $('#refLim').onclick = async () => {
@@ -1087,7 +1170,7 @@ document.addEventListener('mousemove', e => { tip.style.left = Math.min(e.client
 // auto refresh every minute and on coming back; not while typing or reading a session ('live' has its own timer)
 function autoRefresh(){
   if (document.hidden || st.session || !['overview','projects','sessions'].includes(st.tab)) return;
-  if ($('#view').contains(document.activeElement) && document.activeElement.matches('input,select')) return;
+  if (document.activeElement && document.activeElement.matches('input,select')) return;
   render(true);
 }
 setInterval(autoRefresh, 60000);
