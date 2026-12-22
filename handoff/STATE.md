@@ -2,22 +2,23 @@
 Updated: 2026-12-22 · by: Antigravity (Gemini)
 
 ## Active task
-Releasing `v0.6.0` on `master` with the 4-mode selectable dashboard design (`classic`, `telemetry`, `bento`, `obsidian`).
+Committed and pushed quota-reset separation, Antigravity secondary (`3p` Claude/GPT) quota split, and integer-rounded percentages in `index.html`.
 
 ## Done recently
-- Added `#stylePick` 4-theme selector in `index.html` (`classic`, `telemetry`, `bento`, `obsidian`), persisted in `localStorage.cd.style`, working across light and dark modes (`#theme`) and Telegram Mini App.
-- Implemented themed multi-tool (`allToolsDeck`) and single-tool (`singleToolDeck`) quota decks: Arc Telemetry Gauges + pace pills (`telemetry`), Asymmetric Bento Hero + Comparison Stack + unified KPI & other-tools hairline strips (`bento`), Circular Ring Gauges + pill controls + frosted glass cards (`obsidian`), and exact classic layout (`classic`).
-- Fixed percentage gauge geometry (`118×68` arc, `94×94` ring, wider Bento metric column), unified rounding (`pctNum`/`pctStr`) so used + free always sum to `100%`, and enforced consistent RTL `٪\u200f` placement.
-- Verified across desktop (`1366×860`) and mobile (`375×812`) with 0 console errors and 0 horizontal overflow; unit tests pass (8/8).
+- Fixed `freest()` in `index.html` to evaluate only primary quota windows (`splitWins()`), so Antigravity's unused `3p` (`Claude and GPT models`) bucket no longer overrides `Gemini Models` or produces `ریست بعدی: نامشخص` / false `100% آزاد`.
+- Separated 5-hour and weekly reset times (`resetEntries()` / `resetBlockHtml()`) across all 4 dashboard styles (`telemetry`, `bento`, `obsidian`, `classic`) and in `freeCard` / `otherTools`, with idle 0% windows labeled `شروع نشده` instead of `نامشخص`.
+- Moved secondary model buckets (Antigravity `3p-5h` / `3p-weekly` and Claude model-specific weekly buckets) into dedicated visually subordinate sections: compact `.sub-quota` strip inside all-tools cards/rows and `.sub-deck` panel below primary cards in single-tool views.
+- Rounded all displayed percentages in `index.html` to whole integers (`pctNum`/`pctStr` default `d=0`, plus `shareCard`, `cacheCard`, overview/session cache and model shares) while preserving `used + free === 100%`.
+- Verified live on `http://127.0.0.1:4848/` (synced to local installed `AICodeDash`) and verified 8/8 unit tests pass.
 
 ## Next steps
-1. Monitor `v0.6.0` release after publish and gather any feedback on the 4 themes.
+1. Build/release next version (`build.bat` / `release.bat`) when the user is ready.
 
 ## Untested / needs the user
-- Telegram Mini App over external tunnel on a live phone after `v0.6.0`.
+- Telegram Mini App over external tunnel on a live phone after `v0.6.0` / next release.
 
 <!-- auto:begin (handoff.py sync) -->
 **Open issues:** none
-**Git:** master · bf4e722 2026-12-22 Add project handoff memory and AGENTS.md · 4 uncommitted
-**Last log entry:** 2026-12-22 10:36 · master@bf4e722 · Fix percentage gauges, rounding, and RTL percent sign (Antigravity / Gemini)
+**Git:** master · 0a690ce 2026-12-22 Version 0.6.0 · 3 uncommitted
+**Last log entry:** 2026-12-22 11:32 · master@0a690ce · Round displayed percentages to integers (Antigravity / Gemini)
 <!-- auto:end -->

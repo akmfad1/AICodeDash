@@ -329,6 +329,26 @@ pre{white-space:pre-wrap;word-break:break-word;background:var(--surface-2);paddi
 .meter-meta{display:flex;justify-content:space-between;gap:6px;font-size:12px;color:var(--ink-2)}
 .meter-meta b{color:var(--ink);font-weight:700;white-space:nowrap}
 .reset-line{font-size:11.5px;color:var(--ink-3);padding-top:8px;border-top:1px solid var(--border);display:flex;justify-content:space-between;gap:8px;width:100%;margin-top:auto}
+.reset-block{font-size:11.5px;color:var(--ink-3);padding-top:8px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:4px;width:100%;margin-top:auto}
+.reset-row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.reset-row .num{color:var(--ink-2)}
+.sub-quota{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:6px 10px;border-radius:8px;background:var(--surface-2);border:1px dashed var(--border-2);font-size:11.5px;color:var(--ink-2);width:100%}
+.sub-quota .sub-lbl{color:var(--ink-3);font-weight:600}
+.sub-quota .sub-vals{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.sub-quota b{color:var(--ink);font-weight:700}
+.sub-quota b.warn{color:var(--warn-ink)}
+.sub-quota b.crit{color:var(--crit)}
+.bento-resets{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:11px;color:var(--ink-3);margin-top:2px}
+.sub-sep{margin:10px 0 6px;padding-top:8px;border-top:1px dashed var(--border-2);font-size:11.5px;font-weight:600;color:var(--ink-3)}
+.sub-deck{background:color-mix(in srgb,var(--surface-2) 55%,var(--surface));border-style:dashed}
+.sub-deck-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.sub-deck-title{font-size:13px;font-weight:700;color:var(--ink-2)}
+.sub-deck-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.sub-win{background:var(--surface);border:1px solid var(--border);border-radius:calc(var(--card-r) - 2px);padding:10px 12px;display:flex;flex-direction:column;gap:5px}
+.sub-win-top{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px}
+.sub-win-top .sub-name{font-weight:600;color:var(--ink-2)}
+.sub-win-top b{color:var(--ink);font-weight:800;white-space:nowrap}
+.sub-win-foot{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:11.5px;color:var(--ink-3)}
 
 /* Bento asymmetric hero + comparison stack */
 .bento-hero{display:grid;grid-template-columns:minmax(260px,1fr) minmax(0,1.45fr);gap:14px}
@@ -513,8 +533,8 @@ function jMonthDays(y, m){ return m <= 6 ? 31 : m <= 11 ? 30 : j2g(y, 12, 30) ? 
 // ---------- format
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fa = (n, d=0) => Number(n||0).toLocaleString('fa-IR', {maximumFractionDigits:d});
-const pctNum = (v, d=1) => Math.round(Math.min(100, Math.max(0, Number(v || 0))) * (d ? 10 : 1)) / (d ? 10 : 1);
-const pctStr = (v, d=1) => fa(pctNum(v, d), d) + '٪\u200f';
+const pctNum = (v, d=0) => Math.round(Math.min(100, Math.max(0, Number(v || 0))) * (d ? 10 : 1)) / (d ? 10 : 1);
+const pctStr = (v, d=0) => fa(pctNum(v, d), d) + '٪\u200f';
 const tok = n => n >= 1e9 ? fa(n/1e9,2)+'\u00a0میلیارد' : n >= 1e6 ? fa(n/1e6,1)+'\u00a0میلیون' : n >= 1e3 ? fa(n/1e3,1)+'\u00a0هزار' : fa(n);
 const usd = c => fa(c, c < 10 ? 2 : 0) + '\u00a0دلار';
 const axUsd = (v, ax) => ax ? fa(v, v < 5 ? 2 : 0) + '$' : usd(v);   // chart axis / tooltip
@@ -707,14 +727,59 @@ function historyCard(o, l){
     ? 'از نمونه‌های اپ دسکتاپ Claude، حدود هر ۱۵ دقیقه وقتی باز است؛ جایی که اپ بسته بوده، خط از نمونه پیش به نمونه بعد کشیده شده'
     : `نمونه‌ها هنگام مصرف حدود هر ۵ دقیقه و در بیکاری هر ۳۰ دقیقه، وقتی داشبورد باز یا گزارش ربات روشن است${st.src === 'codex' ? '، و پس از هر پاسخ Codex' : ''}؛ میان دو نمونه، خط کشیده شده`}</div></div>`;
 }
-// each tool's freest model group, most free first; a group is as free as its fullest window
+// secondary / model-specific limits (e.g. Antigravity's 3p Claude/GPT bucket, Claude's Opus/Sonnet bucket)
+const isSecondaryWin = (k, w) => (k === 'antigravity' && /^3p[-_]/i.test(w.kind || ''))
+  || (k === 'claude' && !['session', 'weekly_all'].includes(w.kind));
+const winOrder = (a, b) => (a.minutes || 10080) - (b.minutes || 10080);   // short (5h) before long (weekly)
+function splitWins(k, l){
+  const all = (l.windows || []).filter(w => w.pct != null);
+  const primary = all.filter(w => !isSecondaryWin(k, w)).sort(winOrder);
+  const secondary = all.filter(w => isSecondaryWin(k, w)).sort(winOrder);
+  return primary.length ? {primary, secondary} : {primary: secondary, secondary: []};
+}
+function winResetText(w){
+  if (!w) return '—';
+  const s = winState(w);
+  if (s.over) return 'ریست شد';
+  if (w.resetsAt) return resetWhen(w.resetsAt);
+  return s.pct ? 'نامشخص' : 'شروع نشده';
+}
+const secTitle = (k, wins) => {
+  if (k === 'antigravity') return 'فرعی · Claude و GPT';
+  const names = [...new Set(wins.map(w => w.name).filter(Boolean))];
+  return names.length ? `فرعی · \u2068${esc(names.join(' / '))}\u2069` : 'سهمیه فرعی';
+};
+const subWinLabel = (k, w) => k === 'antigravity' ? winLen(w.minutes) : limitName(w);
+function resetEntries(wins){
+  const shortW = wins.find(w => w.minutes && w.minutes <= 300);
+  const longW = wins.find(w => !w.minutes || w.minutes > 300);
+  if (shortW && longW) return [[winLen(shortW.minutes), winResetText(shortW)], [winLen(longW.minutes), winResetText(longW)]];
+  const w = shortW || longW || wins[0];
+  return w ? [[w.minutes ? winLen(w.minutes) : 'بعدی', winResetText(w)]] : [];
+}
+const resetBlockHtml = wins => {
+  const rows = resetEntries(wins);
+  if (!rows.length) return `<div class="reset-line"><span>ریست بعدی</span><span class="num">—</span></div>`;
+  return `<div class="reset-block">${rows.map(([lbl, val]) => `<div class="reset-row"><span>ریست ${lbl}</span><span class="num">${val}</span></div>`).join('')}</div>`;
+};
+function subQuotaStrip(k, secondary){
+  if (!secondary.length) return '';
+  const tip = secondary.map(w => `${limitName(w)}: ${pctStr(winState(w).pct)} · ریست: ${winResetText(w)}`).join('\n');
+  const vals = secondary.map(w => {
+    const s = winState(w);
+    return `<span>${subWinLabel(k, w)} <b class="${s.sev}">${pctStr(s.pct)}</b></span>`;
+  }).join('');
+  return `<div class="sub-quota" data-tip="${esc(tip)}"><span class="sub-lbl">${secTitle(k, secondary)}</span><span class="sub-vals num">${vals}</span></div>`;
+}
+// each tool's primary quota, most free first; a tool is as free as its fullest primary window
 function freest(all){
   return SRCS.map((k, i) => {
+    const {primary} = splitWins(k, all[i]);
+    if (!primary.length) return null;
     const groups = {};
-    for (const w of all[i].windows || []) {
-      if (w.pct == null || k === 'claude' && !['session', 'weekly_all'].includes(w.kind)) continue;
-      const g = w.name || '', left = Math.max(0, 100 - winState(w).pct);
-      if (!groups[g] || left < groups[g].left) groups[g] = {k, w, left};
+    for (const w of primary) {
+      const g = w.name || '', pct = winState(w).pct, left = Math.max(0, 100 - pct), free = 100 - pctNum(pct);
+      if (!groups[g] || left < groups[g].left) groups[g] = {k, w, left, free};
     }
     return Object.values(groups).sort((a, b) => b.left - a.left)[0];
   }).filter(Boolean).sort((a, b) => b.left - a.left);
@@ -723,10 +788,14 @@ function freest(all){
 function freeCard(all){
   const free = freest(all);
   if (!free.length) return '';
-  const top = free[0], soon = free.filter(f => f.w.resetsAt).sort((a, b) => Date.parse(a.w.resetsAt) - Date.parse(b.w.resetsAt))[0];
+  const top = free[0], soon = free.filter(f => f.w.resetsAt && !winState(f.w).over).sort((a, b) => Date.parse(a.w.resetsAt) - Date.parse(b.w.resetsAt))[0];
   return `<div class="card mt"><h3>الان با کدام ابزار کار کنم؟</h3>
-    <div>${top.left >= 5 ? `<b>${SRC[top.k][0]}</b> بیشترین سهمیه خالی را دارد: ${pctStr(top.left)}.` : `سهمیه همه ابزارها تقریباً پر است${soon ? `؛ زودترین ریست: ${SRC[soon.k][0]}، ${resetWhen(soon.w.resetsAt)}` : ''}.`}</div>
-    <table class="mt"><tr><th>ابزار</th><th>سهمیه خالی</th><th>تنگ‌ترین محدودیت</th><th>ریست</th></tr>${free.map(f => `<tr><td>${SRC[f.k][0]}</td><td>${pctStr(f.left)}</td><td>${limitName(f.w)}</td><td>${f.w.resetsAt && !winState(f.w).over ? resetWhen(f.w.resetsAt) : '—'}</td></tr>`).join('')}</table></div>`;
+    <div>${top.left >= 5 ? `<b>${SRC[top.k][0]}</b> بیشترین سهمیه خالی را دارد: ${pctStr(top.free)}.` : `سهمیه همه ابزارها تقریباً پر است${soon ? `؛ زودترین ریست: ${SRC[soon.k][0]}، ${resetWhen(soon.w.resetsAt)}` : ''}.`}</div>
+    <table class="mt"><tr><th>ابزار</th><th>سهمیه خالی</th><th>تنگ‌ترین محدودیت</th><th>ریست ۵ ساعته</th><th>ریست هفتگی</th></tr>${free.map(f => {
+      const {primary} = splitWins(f.k, all[SRCS.indexOf(f.k)]);
+      const shortW = primary.find(w => w.minutes && w.minutes <= 300), longW = primary.find(w => !w.minutes || w.minutes > 300);
+      return `<tr><td>${SRC[f.k][0]}</td><td>${pctStr(f.free)}</td><td>${limitName(f.w)}</td><td class="num">${winResetText(shortW)}</td><td class="num">${winResetText(longW)}</td></tr>`;
+    }).join('')}</table></div>`;
 }
 const noLimit = l => l.error ? `<span class="small" style="color:var(--crit)">${esc(l.error)}</span>` : `<span class="small muted">${l.busy ? 'در حال گرفتن لیمیت…' : 'لیمیتی گزارش نشده'}</span>`;
 // the tools not chosen, one line each with the window freest() picks (the rest on hover); a click shows that tool
@@ -735,22 +804,25 @@ function otherTools(all){
   return `<div class="grid g2 mt other-wrap">${SRCS.map((k, i) => {
     if (k === st.src) return '';
     const l = all[i], f = free.find(x => x.k === k), s = f && winState(f.w), col = srcColor(k);
-    const tip = [...(l.windows || []).filter(w => w.pct != null).map(w => `${limitName(w)}: ${pctStr(winState(w).pct)}`), esc(l.stale)].filter(Boolean).join('\n');
-    return `<button class="card other" data-src="${k}" style="--tool-active:${col}" data-tip="${tip}"><span class="tdot" style="background:${col}"></span><b>${SRC[k][0]}</b>${l.stale ? '<span class="small" style="color:var(--warn-ink)">⚠</span>' : ''}${f ? `<span class="meter"><i class="${s.sev}" style="width:${Math.min(100, s.pct)}%"></i></span><b>${pctStr(s.pct)}</b>
-      <span class="small muted">${f.w.resetsAt && !s.over ? 'ریست: ' + resetWhen(f.w.resetsAt) : limitName(f.w)}</span>` : noLimit(l)}</button>`;
+    const {primary, secondary} = splitWins(k, l);
+    const fmtTip = w => `${limitName(w)}: ${pctStr(winState(w).pct)} (${winResetText(w)})`;
+    const tip = [...primary.map(fmtTip), ...(secondary.length ? ['— ' + secTitle(k, secondary), ...secondary.map(fmtTip)] : []), esc(l.stale)].filter(Boolean).join('\n');
+    const rst = f ? (f.w.resetsAt && !s.over ? `ریست ${winLen(f.w.minutes)}: ${resetWhen(f.w.resetsAt)}` : `${winLen(f.w.minutes)}: ${winResetText(f.w)}`) : '';
+    return `<button class="card other" data-src="${k}" style="--tool-active:${col}" data-tip="${esc(tip)}"><span class="tdot" style="background:${col}"></span><b>${SRC[k][0]}</b>${l.stale ? '<span class="small" style="color:var(--warn-ink)">⚠</span>' : ''}${f ? `<span class="meter"><i class="${s.sev}" style="width:${Math.min(100, s.pct)}%"></i></span><b>${pctStr(s.pct)}</b>
+      <span class="small muted num">${rst}</span>` : noLimit(l)}</button>`;
   }).join('')}</div>`;
 }
 // modern multi-tool quota deck for telemetry, bento, and obsidian (classic uses toolCards + freeCard)
 function allToolsDeck(all){
   if (st.style === 'classic') return toolCards(all) + freeCard(all);
   const free = freest(all), top = free[0];
-  const soon = free.filter(f => f.w.resetsAt).sort((a, b) => Date.parse(a.w.resetsAt) - Date.parse(b.w.resetsAt))[0];
+  const soon = free.filter(f => f.w.resetsAt && !winState(f.w).over).sort((a, b) => Date.parse(a.w.resetsAt) - Date.parse(b.w.resetsAt))[0];
   const winPace = w => {
     if (!w.resetsAt) return null;
     const left = Date.parse(w.resetsAt) - Date.now();
     return left > 0 ? Math.min(100, Math.max(0, 100 - left / span(w) * 100)) : null;
   };
-  const resetTxt = (f) => !f ? '—' : winState(f.w).over ? 'ریست شد' : f.w.resetsAt ? resetWhen(f.w.resetsAt) : 'نامشخص';
+  const resetTxt = f => f ? winResetText(f.w) : '—';
   const staleHtml = l => `<span class="small ${l.stale ? '' : 'muted'}" ${l.stale ? `style="color:var(--warn-ink)" data-tip="${esc(l.stale)}"` : ''}>${l.stale ? '⚠ ' : ''}${l.at ? ago(l.at) : ''}</span>`;
 
   if (st.style === 'telemetry') {
@@ -758,25 +830,25 @@ function allToolsDeck(all){
     const verdict = top ? `<div class="verdict-strip" style="--vc:${vc}">
       <div class="verdict-main">
         <span class="verdict-pill">${top.left >= 5 ? 'پیشنهاد الان' : 'سهمیه‌ها پر'}</span>
-        <span>${top.left >= 5 ? `<b class="ltr">${SRC[top.k][0]}</b> بیشترین سهمیه آزاد را دارد: <b class="num">${pctStr(top.left)} خالی</b>` : `سهمیه همه ابزارها تقریباً پر است${soon ? `؛ زودترین ریست: <b class="ltr">${SRC[soon.k][0]}</b> (${resetWhen(soon.w.resetsAt)})` : ''}`}</span>
+        <span>${top.left >= 5 ? `<b class="ltr">${SRC[top.k][0]}</b> بیشترین سهمیه آزاد را دارد: <b class="num">${pctStr(top.free)} خالی</b>` : `سهمیه همه ابزارها تقریباً پر است${soon ? `؛ زودترین ریست: <b class="ltr">${SRC[soon.k][0]}</b> (${resetWhen(soon.w.resetsAt)})` : ''}`}</span>
       </div>
       <div class="small muted num">${top.left >= 5 ? `تنگ‌ترین محدودیت: ${limitName(top.w)} · ریست ${resetTxt(top)}` : ''}</div>
     </div>` : '';
     const r = 49, arcLen = Math.PI * r;
     const cards = SRCS.map((k, i) => {
-      const l = all[i], f = free.find(x => x.k === k), wins = (l.windows || []).filter(w => w.pct != null);
+      const l = all[i], f = free.find(x => x.k === k), {primary, secondary} = splitWins(k, l);
       const best = top && top.k === k && top.left >= 5, col = srcColor(k);
-      const dash = f ? (pctNum(f.left) / 100) * arcLen : 0;
-      const body = wins.length ? `<div class="arc-body">
+      const dash = f ? (f.free / 100) * arcLen : 0;
+      const body = primary.length ? `<div class="arc-body">
         <div class="arc-svg-wrap">
           <svg width="118" height="68" viewBox="0 0 118 68" aria-hidden="true">
             <path d="M 10 58 A 49 49 0 0 1 108 58" fill="none" stroke="var(--surface-2)" stroke-width="7.5" stroke-linecap="round"/>
             ${dash > .5 ? `<path d="M 10 58 A 49 49 0 0 1 108 58" fill="none" stroke="${col}" stroke-width="7.5" stroke-linecap="round" stroke-dasharray="${dash.toFixed(1)} ${arcLen.toFixed(1)}"/>` : ''}
           </svg>
-          <div class="arc-pct">${f ? pctStr(f.left) : '—'}</div>
+          <div class="arc-pct">${f ? pctStr(f.free) : '—'}</div>
           <div class="arc-cap">سهمیه آزاد</div>
         </div>
-        <div class="arc-bars">${wins.map(w => {
+        <div class="arc-bars">${primary.map(w => {
           const {pct, sev} = winState(w), at = winPace(w);
           return `<div class="meter-row"><div class="meter-meta"><span>${limitName(w)}</span><b>${pctStr(pct)}</b></div>
             <div class="meter" style="margin:0;height:7px"><i class="${sev}" style="width:${Math.min(100, pct)}%;${sev ? '' : `background:${col}`}"></i>${at != null ? `<b style="--at:${at.toFixed(1)}%"></b>` : ''}</div></div>`;
@@ -785,7 +857,8 @@ function allToolsDeck(all){
       return `<button class="card arc-card${best ? ' best' : ''}" data-src="${k}" style="--tc:${col}">
         <div class="arc-top"><div class="tool-id"><span class="tdot" style="background:${col}"></span><span class="ltr">${SRC[k][0]}</span>${l.plan ? `<span class="tag ltr">${esc(l.plan)}</span>` : ''}</div>${staleHtml(l)}</div>
         ${body}
-        <div class="reset-line"><span>ریست بعدی</span><span class="num">${resetTxt(f)}</span></div>
+        ${subQuotaStrip(k, secondary)}
+        ${resetBlockHtml(primary)}
       </button>`;
     }).join('');
     return `${verdict}<div class="arc-grid">${cards}</div>`;
@@ -793,24 +866,27 @@ function allToolsDeck(all){
 
   if (st.style === 'bento') {
     const vc = top && top.left >= 5 ? srcColor(top.k) : 'var(--warn)';
+    const topPrimary = top ? splitWins(top.k, all[SRCS.indexOf(top.k)]).primary : [];
+    const heroResets = resetEntries(topPrimary).map(([lbl, val]) => `<span>ریست ${lbl}: <b class="num">${val}</b></span>`).join('');
     const hero = top ? `<button class="card bento-winner" data-src="${top.k}" style="--vc:${vc}">
       <div>
         <span class="winner-tag"><span class="tdot" style="background:${vc}"></span>${top.left >= 5 ? 'بهترین انتخاب همین الان' : 'وضعیت سهمیه‌ها'}</span>
-        <div style="margin-top:14px"><span class="winner-big">${pctStr(top.left)}</span><span class="winner-unit">سهمیه آزاد</span></div>
+        <div style="margin-top:14px"><span class="winner-big">${pctStr(top.free)}</span><span class="winner-unit">سهمیه آزاد</span></div>
         <div class="small" style="color:var(--ink-2);margin-top:8px">${top.left >= 5 ? `<b class="ltr">${SRC[top.k][0]}</b> کمترین فشار سهمیه را دارد و برای کار جدید آماده است.` : `سهمیه همه ابزارها تقریباً پر است${soon ? `؛ زودترین ریست: ${SRC[soon.k][0]}` : ''}.`}</div>
       </div>
-      <div class="winner-foot"><span>${limitName(top.w)}</span><span class="num">ریست: ${resetTxt(top)}</span></div>
+      <div class="winner-foot">${heroResets || `<span>${limitName(top.w)}</span><span class="num">ریست: ${resetTxt(top)}</span>`}</div>
     </button>` : `<div class="card bento-winner"><div class="empty">لیمیتی گزارش نشده</div></div>`;
     const stack = SRCS.map((k, i) => {
-      const l = all[i], f = free.find(x => x.k === k), wins = (l.windows || []).filter(w => w.pct != null), col = srcColor(k);
-      const bars = wins.length ? wins.map(w => {
+      const l = all[i], f = free.find(x => x.k === k), {primary, secondary} = splitWins(k, l), col = srcColor(k);
+      const bars = primary.length ? primary.map(w => {
         const {pct, sev} = winState(w), at = winPace(w);
         return `<div class="bento-bline"><span>${limitName(w)}</span><div class="meter"><i class="${sev}" style="width:${Math.min(100, pct)}%;${sev ? '' : `background:${col}`}"></i>${at != null ? `<b style="--at:${at.toFixed(1)}%"></b>` : ''}</div></div>`;
       }).join('') : noLimit(l);
+      const resets = primary.length ? `<div class="bento-resets num">${resetEntries(primary).map(([lbl, val]) => `<span>ریست ${lbl}: ${val}</span>`).join('<span>·</span>')}</div>` : '';
       return `<button class="bento-row" data-src="${k}" style="--tc:${col}">
         <div><div class="bento-tname"><span class="tdot" style="background:${col}"></span><span class="ltr">${SRC[k][0]}</span></div><div class="small muted">${l.at ? ago(l.at) : ''}</div></div>
-        <div class="bento-bars">${bars}</div>
-        <div class="bento-free"><strong>${f ? pctStr(f.left) : '—'}</strong><span>آزاد</span></div>
+        <div class="bento-bars">${bars}${resets}${subQuotaStrip(k, secondary)}</div>
+        <div class="bento-free"><strong>${f ? pctStr(f.free) : '—'}</strong><span>آزاد</span></div>
       </button>`;
     }).join('');
     return `<div class="bento-hero">${hero}<div class="card bento-stack">${stack}</div></div>`;
@@ -819,49 +895,53 @@ function allToolsDeck(all){
   // obsidian: circular ring gauges
   const r = 39, circ = 2 * Math.PI * r;
   const cards = SRCS.map((k, i) => {
-    const l = all[i], f = free.find(x => x.k === k), wins = (l.windows || []).filter(w => w.pct != null);
+    const l = all[i], f = free.find(x => x.k === k), {primary, secondary} = splitWins(k, l);
     const best = top && top.k === k && top.left >= 5, col = srcColor(k);
-    const dash = f ? (pctNum(f.left) / 100) * circ : 0;
-    const body = wins.length ? `<div class="ring-flex">
+    const dash = f ? (f.free / 100) * circ : 0;
+    const body = primary.length ? `<div class="ring-flex">
       <div class="ring-box">
         <svg viewBox="0 0 94 94" aria-hidden="true">
           <circle cx="47" cy="47" r="${r}" fill="none" stroke="var(--surface-2)" stroke-width="6.5"/>
           ${dash > .5 ? `<circle cx="47" cy="47" r="${r}" fill="none" stroke="${col}" stroke-width="6.5" stroke-linecap="round" stroke-dasharray="${dash.toFixed(1)} ${circ.toFixed(1)}"/>` : ''}
         </svg>
-        <div class="ring-val"><strong>${f ? pctStr(f.left) : '—'}</strong><span>آزاد</span></div>
+        <div class="ring-val"><strong>${f ? pctStr(f.free) : '—'}</strong><span>آزاد</span></div>
       </div>
       <div class="ring-info">
-        ${wins.map(w => `<div class="ring-srow"><span>${limitName(w)}</span><b>${pctStr(winState(w).pct)} مصرف</b></div>`).join('')}
-        <div class="small muted num" style="margin-top:2px">ریست: ${resetTxt(f)}</div>
+        ${primary.map(w => `<div class="ring-srow"><span>${limitName(w)}</span><b>${pctStr(winState(w).pct)} مصرف</b></div>`).join('')}
+        ${resetBlockHtml(primary)}
       </div>
     </div>` : noLimit(l);
     return `<button class="card ring-card${best ? ' best' : ''}" data-src="${k}" style="--tc:${col}">
       <div class="arc-top"><div class="tool-id"><span class="tdot" style="background:${col}"></span><span class="ltr">${SRC[k][0]}</span>${l.plan ? `<span class="tag ltr">${esc(l.plan)}</span>` : ''}</div>${best ? '<span class="rec-badge">پیشنهاد الان</span>' : staleHtml(l)}</div>
       ${body}
+      ${subQuotaStrip(k, secondary)}
     </button>`;
   }).join('');
   return `<div class="ring-grid">${cards}</div>`;
 }
 // every tool's limits side by side; a click shows that tool
 function toolCards(all){
+  const winRow = (w, label) => {
+    const {over, pct, sev} = winState(w);
+    return `<div class="row"><span>${label}</span><b>${pctStr(pct)}</b></div>
+      <div class="meter"><i class="${sev}" style="width:${Math.min(100, pct)}%"></i></div>
+      <div class="small muted" style="margin-bottom:8px">${over ? 'ریست شد؛ منتظر عدد تازه' : w.resetsAt ? 'ریست: ' + resetWhen(w.resetsAt) : pct ? 'ریست نامشخص' : 'شروع نشده'}</div>`;
+  };
   return `<div class="grid g2s">${SRCS.map((k, i) => {
-    const l = all[i], wins = (l.windows || []).filter(w => w.pct != null);
-    const rows = wins.map(w => {
-      const {over, pct, sev} = winState(w);
-      return `<div class="row"><span>${limitName(w)}</span><b>${pctStr(pct)}</b></div>
-        <div class="meter"><i class="${sev}" style="width:${Math.min(100, pct)}%"></i></div>
-        <div class="small muted" style="margin-bottom:8px">${over ? 'ریست شد؛ منتظر عدد تازه' : w.resetsAt ? 'ریست: ' + resetWhen(w.resetsAt) : 'ریست هنوز معلوم نیست'}</div>`; }).join('');
+    const l = all[i], {primary, secondary} = splitWins(k, l);
+    const rows = primary.map(w => winRow(w, limitName(w))).join('')
+      + (secondary.length ? `<div class="sub-sep">${secTitle(k, secondary)}</div>` + secondary.map(w => winRow(w, subWinLabel(k, w))).join('') : '');
     return `<button class="card tool" data-src="${k}"><h3><span>${SRC[k][0]}${l.plan ? ` <span class="tag ltr">${esc(l.plan)}</span>` : ''}</span>
       <span class="small ${l.stale ? '' : 'muted'}" ${l.stale ? `style="color:var(--warn-ink)" data-tip="${esc(l.stale)}"` : ''}>${l.stale ? '⚠ ' : ''}${l.at ? ago(l.at) : ''}</span></h3>${rows || noLimit(l)}</button>`;
   }).join('')}</div>`;
 }
-function limitCards(l){
+function limitCards(l, wins){
   const b = l.block || {};
   const local = b.active ? `<div class="small muted">برآورد محلی: ${tok(b.total)} توکن · ${usd(b.cost)} · ${tok(b.burnPerMin)} در دقیقه</div>` : '';
   if (l.error) return `<div class="card"><h3>محدودیت‌های پلن</h3><div class="small" style="color:var(--crit)">${esc(l.error)}${l.retryAt ? ' · تلاش دوباره ساعت ' + tf.format(new Date(l.retryAt)) : ''}</div>${local}</div>`;
   // an old reading (expired login, server limiting) is flagged on every card, not only on hover
   const stale = l.stale ? `<div class="small" style="color:var(--warn-ink)" data-tip="${esc(l.stale)}">⚠ عدد ${ago(l.at)} است${l.retryAt ? ' · تلاش دوباره ساعت ' + tf.format(new Date(l.retryAt)) : ''}</div>` : '';
-  const wins = (l.windows || []).filter(w => w.pct != null);
+  wins = wins || (l.windows || []).filter(w => w.pct != null);
   if (!wins.length) return `<div class="card"><h3>محدودیت‌های پلن</h3>${noLimit(l)}</div>`;
   return wins.map(w => {
     const left = new Date(w.resetsAt) - Date.now(), {over, sev} = winState(w);
@@ -877,7 +957,7 @@ function limitCards(l){
       <div class="v">${pctStr(w.pct)}</div>
       <div class="meter" data-tip="نوار: سهمیه مصرف‌شده (${pctStr(w.pct)})${w.resetsAt ? `\nخط: زمان سپری‌شده (${pctStr(at, 0)})\nنوار جلوتر از خط = خطر تمام شدن پیش از ریست` : ''}"><i class="${sev}" style="width:${Math.min(100, w.pct)}%"></i>${w.resetsAt ? `<b style="--at:${at}%"></b>` : ''}</div>
       ${w.resetsAt ? `<div class="small">${pace} · ${pctStr(at, 0)} زمان گذشته</div>` : ''}
-      <div class="small">ریست: ${w.resetsAt ? resetWhen(w.resetsAt) : 'هنوز معلوم نیست'}</div>${w.resetsAt ? `<div class="small muted">${dur(left)} دیگر</div>` : ''}${stale}
+      <div class="small">ریست: ${winResetText(w)}</div>${w.resetsAt ? `<div class="small muted">${dur(left)} دیگر</div>` : ''}${stale}
       ${w.group === 'session' ? local : ''}</div>`;
   }).join('');
 }
@@ -943,13 +1023,13 @@ function blocksCard(a){
 
 const spanName = a => a.share.minutes === 10080 ? 'این هفته' : a.share.minutes ? 'این دوره' : '۷ روز اخیر';
 function shareCard(a){
-  const s = a.share, of = c => s.pct != null ? ` · ${fa(c / (s.cost || 1) * s.pct, 1)}٪ سهمیه` : '';
+  const s = a.share, of = c => s.pct != null ? ` · ${fa(c / (s.cost || 1) * s.pct)}٪ سهمیه` : '';
   const row = (n, label, c, col) => ({n, label, v: c, c: col, txt: usd(c), tip: `${n}\n${usd(c)} · ${fa(c / (s.cost || 1) * 100)}٪ مصرف ${spanName(a)}${of(c)}`});
   return `<div class="card"><h3>سهمیه ${spanName(a)} کجا رفت${s.pct != null ? ` <span class="tag">${fa(s.pct)}٪ مصرف</span>` : ''}</h3>
     <div class="small muted">از ${s.minutes ? 'ریست ' : ''}${when(s.since)} · ${usd(s.cost)} · سهم هر مورد به نسبت هزینه</div>
     <h4 class="small mt">پروژه‌ها</h4>${hbars(s.projects.map(([n, c]) => ({...row(n, base(n), c), txt: usd(c) + of(c)})))}
     <h4 class="small mt">مدل‌ها</h4>${hbars(s.models.map(([m, c]) => ({...row(m, modelName(m), c, modelColor(m)), txt: usd(c) + of(c)})))}
-    ${s.sub ? `<div class="small mt">زیرعامل‌ها: ${fa(s.sub * 100)}٪ هزینه${s.pct != null ? ` (حدود ${fa(s.sub * s.pct, 1)}٪ سهمیه)` : ''}</div>` : ''}</div>`;
+    ${s.sub ? `<div class="small mt">زیرعامل‌ها: ${fa(s.sub * 100)}٪ هزینه${s.pct != null ? ` (حدود ${fa(s.sub * s.pct)}٪ سهمیه)` : ''}</div>` : ''}</div>`;
 }
 
 function valueCard(a){
@@ -978,8 +1058,8 @@ function topCard(a){
 function cacheCard(a){
   const avg = a.cache.length ? a.cache.reduce((s, d) => s + d.rate, 0) / a.cache.length : 0;
   return `<div class="card"><h3>کارایی کش (۳۰ روز اخیر)</h3>
-    ${barChart(a.cache.map(d => ({v: d.rate * 100, label: df.format(isoDate(d.day)), tip: `${df.format(isoDate(d.day))}\n${fa(d.rate * 100, 1)}٪ ورودی از کش`})), (v, ax) => fa(v, ax ? 0 : 1) + '٪')}
-    <div class="small muted mt">میانگین ${fa(avg * 100, 1)}٪ توکن‌های ورودی از کش خوانده شده. روز کم‌کش یعنی نشست‌های تازه زیاد یا کش منقضی‌شده${st.src === 'claude' ? ' (مکث بیش از ۵ دقیقه)' : ''}.</div></div>`;
+    ${barChart(a.cache.map(d => ({v: d.rate * 100, label: df.format(isoDate(d.day)), tip: `${df.format(isoDate(d.day))}\n${fa(d.rate * 100)}٪ ورودی از کش`})), v => fa(v) + '٪')}
+    <div class="small muted mt">میانگین ${fa(avg * 100)}٪ توکن‌های ورودی از کش خوانده شده. روز کم‌کش یعنی نشست‌های تازه زیاد یا کش منقضی‌شده${st.src === 'claude' ? ' (مکث بیش از ۵ دقیقه)' : ''}.</div></div>`;
 }
 
 function promptCard(a){
@@ -1020,27 +1100,43 @@ function singleToolDeck(l, all, advice, lone){
   const col = srcColor(st.src), b = l.block || {};
   const local = b.active ? `<div class="small muted">برآورد محلی: ${tok(b.total)} توکن · ${usd(b.cost)} · ${tok(b.burnPerMin)} در دقیقه</div>` : '';
   const stale = l.stale ? `<div class="small" style="color:var(--warn-ink)" data-tip="${esc(l.stale)}">⚠ عدد ${ago(l.at)} است${l.retryAt ? ' · تلاش دوباره ساعت ' + tf.format(new Date(l.retryAt)) : ''}</div>` : '';
-  const wins = (l.windows || []).filter(w => w.pct != null);
+  const {primary: wins, secondary} = splitWins(st.src, l);
   const plan = planCard(l);
   const others = SRCS.length > 1 ? otherTools(all) : '';
 
-  if (st.style === 'classic' || l.error || !wins.length) {
-    return `<div class="grid ${lone ? 'duo' : 'g2s'}">${limitCards(l)}${plan}${lone ? advice : ''}</div>${others}${lone ? '' : `<div class="mt">${advice}</div>`}`;
-  }
-
   const meta = w => {
     const {over, pct, sev} = winState(w);
-    const used = pctNum(pct, 1), freePct = pctNum(100 - used, 1);
+    const used = pctNum(pct), freePct = 100 - used;
     const left = w.resetsAt ? new Date(w.resetsAt) - Date.now() : 0;
     const at = !over && w.resetsAt ? Math.min(100, Math.max(0, 100 - left / span(w) * 100)) : null;
-    const pace = over ? 'ریست شد' : pct >= 100 ? 'سهمیه پر شده' : at == null ? 'ثبت‌شده' : pct > at ? 'مصرف تند' : at - pct <= 5 ? 'مصرف متعادل' : 'مصرف آرام';
-    const pc = over ? 'var(--good)' : sev === 'crit' ? 'var(--crit)' : sev === 'warn' ? 'var(--warn-ink)' : pace === 'مصرف تند' ? 'var(--warn-ink)' : pace === 'مصرف آرام' ? 'var(--good)' : col;
+    const idle = !over && !w.resetsAt && !used;
+    const pace = over ? 'ریست شد' : pct >= 100 ? 'سهمیه پر شده' : idle ? 'شروع نشده' : at == null ? 'ثبت‌شده' : pct > at ? 'مصرف تند' : at - pct <= 5 ? 'مصرف متعادل' : 'مصرف آرام';
+    const pc = over ? 'var(--good)' : idle ? 'var(--ink-3)' : sev === 'crit' ? 'var(--crit)' : sev === 'warn' ? 'var(--warn-ink)' : pace === 'مصرف تند' ? 'var(--warn-ink)' : pace === 'مصرف آرام' ? 'var(--good)' : col;
     const stroke = sev === 'crit' ? 'var(--crit)' : sev === 'warn' ? 'var(--warn)' : col;
     const tip = `نوار: سهمیه مصرف‌شده (${pctStr(used)})${at != null ? `\nخط: زمان سپری‌شده (${pctStr(at, 0)})\nنوار جلوتر از خط = خطر تمام شدن پیش از ریست` : ''}`;
-    const reset = over ? `ریست شد ${resetWhen(w.resetsAt)}` : w.resetsAt ? resetWhen(w.resetsAt) : 'هنوز معلوم نیست';
+    const reset = over ? `ریست شد ${resetWhen(w.resetsAt)}` : winResetText(w);
     const rem = !over && w.resetsAt && left > 0 ? dur(left) + ' دیگر' : over ? 'منتظر عدد تازه' : '';
     return {w, over, pct: used, freePct, sev, at, pace, pc, stroke, tip, reset, rem};
   };
+
+  const subDeck = secondary.length ? `<div class="card sub-deck mt">
+    <div class="sub-deck-head">
+      <span class="sub-deck-title">سهمیه ${secTitle(st.src, secondary)}</span>
+      <span class="small muted">${st.src === 'antigravity' ? 'سهمیه جداگانه مدل‌های Claude و GPT در Antigravity' : 'سهمیه جداگانه مدل‌های خاص'}</span>
+    </div>
+    <div class="sub-deck-grid">${secondary.map(w => {
+      const m = meta(w);
+      return `<div class="sub-win">
+        <div class="sub-win-top"><span class="sub-name">${subWinLabel(st.src, w)}</span><span class="pace-pill" style="--pc:${m.pc}">${m.pace}</span><b class="num">${pctStr(m.pct)}</b></div>
+        <div class="meter" style="margin:2px 0;height:6px" data-tip="${esc(m.tip)}"><i class="${m.sev}" style="width:${Math.min(100, m.pct)}%;${m.sev ? '' : `background:${col}`}"></i>${m.at != null ? `<b style="--at:${m.at.toFixed(1)}%"></b>` : ''}</div>
+        <div class="sub-win-foot num"><span>ریست: ${m.reset}${m.rem ? ` · ${m.rem}` : ''}</span><span>${pctStr(m.freePct)} آزاد</span></div>
+      </div>`;
+    }).join('')}</div></div>` : '';
+
+  if (st.style === 'classic' || l.error || !wins.length) {
+    return `<div class="grid ${lone ? 'duo' : 'g2s'}">${limitCards(l, wins)}${plan}${lone ? advice : ''}</div>${subDeck}${others}${lone ? '' : `<div class="mt">${advice}</div>`}`;
+  }
+
   const items = wins.map(meta);
 
   if (st.style === 'telemetry') {
@@ -1070,7 +1166,7 @@ function singleToolDeck(l, all, advice, lone){
         <div class="reset-line"><span>ریست</span><span class="num">${m.reset}</span></div>
       </div>`;
     }).join('');
-    return `<div class="arc-grid">${cards}${plan}${lone ? advice : ''}</div>${others}${lone ? '' : `<div class="mt">${advice}</div>`}`;
+    return `<div class="arc-grid">${cards}${plan}${lone ? advice : ''}</div>${subDeck}${others}${lone ? '' : `<div class="mt">${advice}</div>`}`;
   }
 
   if (st.style === 'bento') {
@@ -1096,7 +1192,7 @@ function singleToolDeck(l, all, advice, lone){
       </div>`).join('')}</div>`;
     const tailPlan = !usePlanInRight && plan;
     const tailRow = tailPlan ? `<div class="grid g2 mt">${plan}${advice}</div>` : useAdviceInRight ? '' : `<div class="mt">${advice}</div>`;
-    return `<div class="bento-hero">${heroCard}${sideCard}</div>${others}${tailRow}`;
+    return `<div class="bento-hero">${heroCard}${sideCard}</div>${subDeck}${others}${tailRow}`;
   }
 
   // obsidian: circular ring gauges per window
@@ -1123,7 +1219,7 @@ function singleToolDeck(l, all, advice, lone){
       </div>
     </div>`;
   }).join('');
-  return `<div class="ring-grid">${cards}${plan}${lone ? advice : ''}</div>${others}${lone ? '' : `<div class="mt">${advice}</div>`}`;
+  return `<div class="ring-grid">${cards}${plan}${lone ? advice : ''}</div>${subDeck}${others}${lone ? '' : `<div class="mt">${advice}</div>`}`;
 }
 
 V.overview = async () => {
@@ -1150,10 +1246,10 @@ V.overview = async () => {
     chip.dataset.tip = [state + (advModel ? ` (${advModel})` : ''),
       'مدل دومی که Claude در میانه کار از آن نظر می‌خواهد.',
       `مدل پیش‌فرض: ${o.defaults.model || 'حساب'}`,
-      adv.length ? `در این بازه: ${fa(advSum('calls'))} فراخوانی · ${tok(advSum('total'))} توکن · ${usd(advSum('cost'))} (${fa(r.cost ? advSum('cost') / r.cost * 100 : 0, 1)}٪ هزینه)` : 'در این بازه فراخوانی مشاور نبوده'].join('\n');
+      adv.length ? `در این بازه: ${fa(advSum('calls'))} فراخوانی · ${tok(advSum('total'))} توکن · ${usd(advSum('cost'))} (${fa(r.cost ? advSum('cost') / r.cost * 100 : 0)}٪ هزینه)` : 'در این بازه فراخوانی مشاور نبوده'].join('\n');
   }
   const advice = `<div class="card"><h3>پیشنهادها</h3><ul class="tips">${tips(l).map(([k, t]) => `<li><span class="dot" style="background:${tipColor[k]}"></span><span>${t}</span></li>`).join('')}</ul></div>`;
-  const lone = !l.renewsAt && (l.windows || []).filter(w => w.pct != null).length < 2;   // a single card shares its row with the advice
+  const lone = !l.renewsAt && splitWins(st.src, l).primary.length < 2;   // a single card shares its row with the advice
   return `
   ${st.src === 'all' ? allToolsDeck(all) : `${singleToolDeck(l, all, advice, lone)}
   ${historyCard(o, l)}`}
@@ -1172,11 +1268,11 @@ V.overview = async () => {
   <div class="grid g2 mt">
     <div class="card"><h3>مدل‌ها</h3><table><tr><th>مدل</th><th class="wide" style="width:30%">سهم توکن</th><th>توکن</th><th>درخواست</th><th>هزینه</th></tr>${o.models.map(m => {
         const share = r.total ? m.total / r.total * 100 : 0;
-        return `<tr><td title="${esc(m.model)}">${esc(modelName(m.model))}${advTag(m)}</td><td class="wide" data-tip="${fa(share, 1)}٪ توکن‌ها"><div class="meter"><i style="width:${share}%;background:${modelColor(m.model)}"></i></div></td><td>${tok(m.total)}</td><td>${fa(m.calls)}</td><td>${usd(m.cost)}${m.known ? '' : ' ؟'}</td></tr>`; }).join('')}</table>
+        return `<tr><td title="${esc(m.model)}">${esc(modelName(m.model))}${advTag(m)}</td><td class="wide" data-tip="${fa(share)}٪ توکن‌ها"><div class="meter"><i style="width:${share}%;background:${modelColor(m.model)}"></i></div></td><td>${tok(m.total)}</td><td>${fa(m.calls)}</td><td>${usd(m.cost)}${m.known ? '' : ' ؟'}</td></tr>`; }).join('')}</table>
       ${o.models.some(m=>!m.known)?'<div class="small muted mt">؟ = قیمت این مدل در pricing.json نیست</div>':''}</div>
     <div class="card"><h3>ترکیب توکن‌ها</h3>
       ${hbars([['خواندن از کش',r.cacheRead],['نوشتن در کش',r.cacheWrite],['خروجی',r.output],['ورودی',r.input]].map(([n,v]) => ({n, v, txt:tok(v), tip:`${n}\n${fa(v)} توکن`})))}
-      <div class="small muted mt">${fa(cacheRate,1)}٪ توکن‌ها از کش خوانده شده‌اند (ارزان‌ترین نوع).</div></div>
+      <div class="small muted mt">${fa(cacheRate)}٪ توکن‌ها از کش خوانده شده‌اند (ارزان‌ترین نوع).</div></div>
   </div>
   <div class="grid g2 mt">
     <div class="card"><h3>دوره‌ها</h3><table>
@@ -1287,9 +1383,9 @@ async function sessionView(id){
   <div class="grid g2 mt">
     <div class="card"><h3>ترکیب توکن‌ها</h3>
       ${hbars([['خواندن از کش',u.cacheRead],['نوشتن در کش',u.cacheWrite],['خروجی',u.output],['ورودی',u.input]].map(([n,v]) => ({n, v, txt:tok(v), tip:`${n}\n${fa(v)} توکن`})))}
-      <div class="small muted mt">${fa(u.total ? u.cacheRead / u.total * 100 : 0, 1)}٪ توکن‌ها از کش خوانده شده‌اند.</div>
+      <div class="small muted mt">${fa(u.total ? u.cacheRead / u.total * 100 : 0)}٪ توکن‌ها از کش خوانده شده‌اند.</div>
       ${s.extra ? `<div class="small muted">نوشتن در کش: ${tok(u.cacheWrite - s.extra.cacheWrite1h)} پنج‌دقیقه‌ای · ${tok(s.extra.cacheWrite1h)} یک‌ساعته</div>
-      <div class="small muted">فکر کردن مدل: ${tok(s.extra.thinking)} توکن (${fa(u.output ? s.extra.thinking / u.output * 100 : 0, 1)}٪ خروجی)</div>` : ''}</div>
+      <div class="small muted">فکر کردن مدل: ${tok(s.extra.thinking)} توکن (${fa(u.output ? s.extra.thinking / u.output * 100 : 0)}٪ خروجی)</div>` : ''}</div>
     ${s.extra ? workCard(s.extra, s.src === 'claude') : ''}
   </div>
   ${s.subFiles.length ? `<div class="card mt"><h3>زیرعامل‌های این نشست (${fa(s.subFiles.length)}) <span class="small muted">(برای دیدن گفت‌وگو کلیک کنید)</span></h3>${table([
