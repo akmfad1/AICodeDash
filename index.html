@@ -6,43 +6,138 @@
 <title>AI Code Dash</title>
 <link rel="icon" href="/icon.ico">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <style>
 :root{
-  --page:#f9f9f7; --surface:#fcfcfb; --surface-2:#f3f2ee; --border:#e4e3de;
+  --page:#f9f9f7; --surface:#fcfcfb; --surface-2:#f3f2ee; --border:#e4e3de; --border-2:#cfcec7;
   --ink:#0b0b0b; --ink-2:#52514e; --ink-3:#6b6a65;
   --s1:#2a78d6; --s2:#eb6834; --s3:#1baf7a; --s4:#eda100; --s5:#e87ba4; --s6:#008300; --s7:#6250d6; --s8:#e34948;
   --good:#0ca30c; --warn:#fab219; --warn-ink:#8a5a00; --crit:#d03b3b;
   --q1:#cde2fb; --q2:#9ec5f4; --q3:#6da7ec; --q4:#3987e5; --q5:#256abf; --q6:#184f95; --q7:#0d366b;
   --accent-bg:#e8f1fc;
+  --c-claude:var(--s1); --c-codex:var(--s1); --c-antigravity:var(--s1); --c-all:var(--s1);
+  --bar-top:var(--s1); --bar-bot:var(--s1); --bar-peak:var(--s1);
+  --card-r:12px; --card-sh:none; --page-glow:none; --tool-active:var(--s1);
 }
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
-  --page:#0d0d0d; --surface:#1a1a19; --surface-2:#242422; --border:#33332f;
+  --page:#0d0d0d; --surface:#1a1a19; --surface-2:#242422; --border:#33332f; --border-2:#464640;
   --ink:#f0efec; --ink-2:#c3c2b7; --ink-3:#8f8e86;
   --s1:#3987e5; --s2:#d95926; --s3:#199e70; --s4:#c98500; --s5:#d55181; --s6:#0ca30c; --s7:#9085e9; --s8:#e66767;
   --q1:#184f95; --q2:#1c5cab; --q3:#256abf; --q4:#2a78d6; --q5:#5598e7; --q6:#86b6ef; --q7:#cde2fb;
   --accent-bg:#16263b; --warn-ink:#fab219;
 }}
 :root[data-theme="dark"]{
-  --page:#0d0d0d; --surface:#1a1a19; --surface-2:#242422; --border:#33332f;
+  --page:#0d0d0d; --surface:#1a1a19; --surface-2:#242422; --border:#33332f; --border-2:#464640;
   --ink:#f0efec; --ink-2:#c3c2b7; --ink-3:#8f8e86;
   --s1:#3987e5; --s2:#d95926; --s3:#199e70; --s4:#c98500; --s5:#d55181; --s6:#0ca30c; --s7:#9085e9; --s8:#e66767;
   --q1:#184f95; --q2:#1c5cab; --q3:#256abf; --q4:#2a78d6; --q5:#5598e7; --q6:#86b6ef; --q7:#cde2fb;
   --accent-bg:#16263b; --warn-ink:#fab219;
 }
+
+/* ---------- Style 2: Precision Telemetry (کابین خلبان) ---------- */
+:root[data-style="telemetry"]{
+  --page:#f3f5f8; --surface:#ffffff; --surface-2:#e9eef4; --border:#d7dfe9; --border-2:#b6c3d4;
+  --ink:#0e141d; --ink-2:#3b485b; --ink-3:#515f73;
+  --s1:#1d6fe2; --accent-bg:rgba(29,111,226,.12);
+  --c-claude:#c96424; --c-codex:#0c946b; --c-antigravity:#1d6fe2; --c-all:#1d6fe2;
+  --good:#0c946b; --warn:#d48f0a; --warn-ink:#9a6400; --crit:#cf3434;
+  --bar-top:#2676e8; --bar-bot:#6ea8f7; --bar-peak:#c96424;
+  --card-r:12px; --card-sh:none; --page-glow:none;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"])[data-style="telemetry"]{
+  --page:#090b0e; --surface:#11151b; --surface-2:#181e27; --border:#232b36; --border-2:#364354;
+  --ink:#f1f4f8; --ink-2:#b4c0d0; --ink-3:#8795a9;
+  --s1:#4f9cf9; --accent-bg:rgba(79,156,249,.15);
+  --c-claude:#e58a4e; --c-codex:#2dd4a0; --c-antigravity:#4f9cf9; --c-all:#4f9cf9;
+  --good:#2dd4a0; --warn:#f5b742; --warn-ink:#f5b742; --crit:#ef5b5b;
+  --bar-top:#5ea5ff; --bar-bot:#2762b8; --bar-peak:#e58a4e;
+}}
+:root[data-theme="dark"][data-style="telemetry"]{
+  --page:#090b0e; --surface:#11151b; --surface-2:#181e27; --border:#232b36; --border-2:#364354;
+  --ink:#f1f4f8; --ink-2:#b4c0d0; --ink-3:#8795a9;
+  --s1:#4f9cf9; --accent-bg:rgba(79,156,249,.15);
+  --c-claude:#e58a4e; --c-codex:#2dd4a0; --c-antigravity:#4f9cf9; --c-all:#4f9cf9;
+  --good:#2dd4a0; --warn:#f5b742; --warn-ink:#f5b742; --crit:#ef5b5b;
+  --bar-top:#5ea5ff; --bar-bot:#2762b8; --bar-peak:#e58a4e;
+}
+
+/* ---------- Style 3: Editorial Bento (بِنتو معمارانه) ---------- */
+:root[data-style="bento"]{
+  --page:#f5f4ef; --surface:#ffffff; --surface-2:#eceae2; --border:#dedbd0; --border-2:#bdb8a8;
+  --ink:#121417; --ink-2:#3d4047; --ink-3:#545861;
+  --s1:#1d4ed8; --accent-bg:rgba(29,78,216,.11);
+  --c-claude:#c84b31; --c-codex:#0f8a65; --c-antigravity:#1d4ed8; --c-all:#1d4ed8;
+  --good:#0f8a65; --warn:#b77907; --warn-ink:#8c5b00; --crit:#c83232;
+  --bar-top:#1d4ed8; --bar-bot:#1d4ed8; --bar-peak:#c84b31;
+  --card-r:16px; --card-sh:none; --page-glow:none;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"])[data-style="bento"]{
+  --page:#101113; --surface:#17191c; --surface-2:#202328; --border:#282c33; --border-2:#3e4550;
+  --ink:#f4f3ef; --ink-2:#bcbec5; --ink-3:#8f939c;
+  --s1:#5b8af5; --accent-bg:rgba(91,138,245,.15);
+  --c-claude:#e77355; --c-codex:#2cc596; --c-antigravity:#5b8af5; --c-all:#5b8af5;
+  --good:#2cc596; --warn:#eab338; --warn-ink:#eab338; --crit:#e75c5c;
+  --bar-top:#5b8af5; --bar-bot:#5b8af5; --bar-peak:#e77355;
+}}
+:root[data-theme="dark"][data-style="bento"]{
+  --page:#101113; --surface:#17191c; --surface-2:#202328; --border:#282c33; --border-2:#3e4550;
+  --ink:#f4f3ef; --ink-2:#bcbec5; --ink-3:#8f939c;
+  --s1:#5b8af5; --accent-bg:rgba(91,138,245,.15);
+  --c-claude:#e77355; --c-codex:#2cc596; --c-antigravity:#5b8af5; --c-all:#5b8af5;
+  --good:#2cc596; --warn:#eab338; --warn-ink:#eab338; --crit:#e75c5c;
+  --bar-top:#5b8af5; --bar-bot:#5b8af5; --bar-peak:#e77355;
+}
+
+/* ---------- Style 4: Obsidian Signal (شیشه سیگنالی) ---------- */
+:root[data-style="obsidian"]{
+  --page:#eef3fb; --surface:rgba(255,255,255,.92); --surface-2:#e2eaf7; --border:rgba(30,64,130,.13); --border-2:rgba(30,64,130,.26);
+  --ink:#0c172a; --ink-2:#384966; --ink-3:#4f6282;
+  --s1:#2563eb; --accent-bg:rgba(37,99,235,.12);
+  --c-claude:#d96b27; --c-codex:#059669; --c-antigravity:#2563eb; --c-all:#2563eb;
+  --good:#059669; --warn:#d97706; --warn-ink:#9a5400; --crit:#dc2626;
+  --bar-top:#2563eb; --bar-bot:#93c5fd; --bar-peak:#059669;
+  --card-r:16px; --card-sh:0 8px 24px rgba(15,35,80,.06);
+  --page-glow:radial-gradient(620px 340px at 88% 0%,rgba(37,99,235,.09),transparent 70%);
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"])[data-style="obsidian"]{
+  --page:#070b14; --surface:rgba(15,22,36,.88); --surface-2:rgba(24,35,56,.78); --border:rgba(148,197,255,.14); --border-2:rgba(148,197,255,.28);
+  --ink:#eff5ff; --ink-2:#b4c6e0; --ink-3:#8398ba;
+  --s1:#60a5fa; --accent-bg:rgba(96,165,250,.16);
+  --c-claude:#f59e6c; --c-codex:#34d399; --c-antigravity:#60a5fa; --c-all:#60a5fa;
+  --good:#34d399; --warn:#fbbf24; --warn-ink:#fbbf24; --crit:#f87171;
+  --bar-top:#60a5fa; --bar-bot:#1e40af; --bar-peak:#34d399;
+  --card-sh:0 12px 32px rgba(0,0,0,.34);
+  --page-glow:radial-gradient(640px 360px at 88% 0%,rgba(56,130,246,.11),transparent 70%);
+}}
+:root[data-theme="dark"][data-style="obsidian"]{
+  --page:#070b14; --surface:rgba(15,22,36,.88); --surface-2:rgba(24,35,56,.78); --border:rgba(148,197,255,.14); --border-2:rgba(148,197,255,.28);
+  --ink:#eff5ff; --ink-2:#b4c6e0; --ink-3:#8398ba;
+  --s1:#60a5fa; --accent-bg:rgba(96,165,250,.16);
+  --c-claude:#f59e6c; --c-codex:#34d399; --c-antigravity:#60a5fa; --c-all:#60a5fa;
+  --good:#34d399; --warn:#fbbf24; --warn-ink:#fbbf24; --crit:#f87171;
+  --bar-top:#60a5fa; --bar-bot:#1e40af; --bar-peak:#34d399;
+  --card-sh:0 12px 32px rgba(0,0,0,.34);
+  --page-glow:radial-gradient(640px 360px at 88% 0%,rgba(56,130,246,.11),transparent 70%);
+}
 *{box-sizing:border-box}
-body{margin:0;background:var(--page);color:var(--ink);font:14px/1.7 Vazirmatn,Tahoma,sans-serif}
-button,input,select{font:inherit;color:inherit}
+body{margin:0;background-color:var(--page);background-image:var(--page-glow);background-attachment:fixed;color:var(--ink);font:14px/1.75 Vazirmatn,Tahoma,sans-serif;letter-spacing:0}
+::selection{background:var(--accent-bg);color:var(--ink)}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border-2);border-radius:999px}
+button,input,select{font:inherit;color:inherit;letter-spacing:0}
 a{color:var(--s1)}
 :focus-visible{outline:2px solid var(--s1);outline-offset:2px}
+.num,table,.stat .v,.tool .row b,.other b,.arc-pct,.winner-big,.bento-free strong,.ring-val strong,.chart .ax{font-variant-numeric:tabular-nums;font-feature-settings:"ss01" 1,"tnum" 1}
 .app{display:grid;grid-template-columns:210px 1fr;min-height:100vh}
 nav{background:var(--surface);border-inline-start:0;border-inline-end:1px solid var(--border);padding:12px;position:sticky;top:0;height:100vh}
 nav h1{margin:0 0 14px;text-align:center} nav h1 img{display:block;width:152px;height:152px;margin:0 auto 6px}
+nav h1 .btitle{display:none}
 nav h1 small{display:block;color:var(--ink-3);font-weight:400;font-size:12px}
-nav button{display:block;width:100%;text-align:start;background:none;border:0;padding:8px 12px;border-radius:8px;cursor:pointer;color:var(--ink-2)}
-nav button:hover{background:var(--surface-2)}
-nav button.on{background:var(--accent-bg);color:var(--ink);font-weight:500}
-nav button{display:flex;align-items:center;gap:10px}
+nav button{display:flex;align-items:center;gap:10px;width:100%;text-align:start;background:none;border:0;padding:8px 12px;border-radius:8px;cursor:pointer;color:var(--ink-2);transition:background .15s,color .15s}
+nav button:hover{background:var(--surface-2);color:var(--ink)}
+nav button.on{background:var(--accent-bg);color:var(--ink);font-weight:600}
 nav svg{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 nav .s{display:none}
 main{padding:20px 24px;min-width:0;display:flex;flex-direction:column}
@@ -50,11 +145,15 @@ footer{margin-top:auto;padding-top:32px;text-align:center}
 .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:18px}
 .bar h2{margin:0;font-size:20px;flex:1 1 auto}
 .seg{display:inline-flex;background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:2px}
-.seg button{white-space:nowrap;border:0;background:none;padding:4px 12px;border-radius:7px;cursor:pointer;color:var(--ink-2)}
-.seg button.on{background:var(--accent-bg);color:var(--ink);font-weight:500}
+.seg button{white-space:nowrap;border:0;background:none;padding:4px 12px;border-radius:7px;cursor:pointer;color:var(--ink-2);display:inline-flex;align-items:center;gap:6px;transition:background .15s,color .15s}
+.seg button:hover{color:var(--ink)}
+.seg button.on{background:var(--accent-bg);color:var(--ink);font-weight:600}
+.tdot{display:none;width:8px;height:8px;border-radius:50%;flex:none}
 .src{margin:0 0 14px;max-width:100%}
 nav .src{display:flex} nav .src button{width:auto;flex:1 1 auto;justify-content:center;padding:4px 3px;font-size:11.5px}
 main>.src{display:none}
+.style-pick{min-width:0!important;padding:4px 10px!important;font-size:13px;border-radius:8px;cursor:pointer;background:var(--surface);border:1px solid var(--border)}
+.style-pick:hover{border-color:var(--border-2)}
 .tool{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;cursor:pointer;font:inherit;text-align:start;color:inherit} .tool:hover{border-color:var(--ink-3)}
 .tool h3{display:flex;justify-content:space-between;gap:8px;margin-bottom:8px}
 .tool .row{display:flex;justify-content:space-between;gap:8px;font-size:13px}
@@ -71,8 +170,8 @@ main>.src{display:none}
 .grid{display:grid;gap:14px}
 .g4{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
 .g2{grid-template-columns:repeat(auto-fit,minmax(340px,1fr))}
-.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;min-width:0;overflow-x:auto}
-.card h3{margin:0 0 12px;font-size:14px;font-weight:500;color:var(--ink-2)}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--card-r);padding:16px;min-width:0;overflow-x:auto;box-shadow:var(--card-sh)}
+.card h3{margin:0 0 12px;font-size:14px;font-weight:600;color:var(--ink-2)}
 .split{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .stat .v{font-size:26px;font-weight:700;line-height:1.3}
 .stat .l{color:var(--ink-2);font-size:13px}
@@ -82,13 +181,13 @@ main>.src{display:none}
 .kv dt{color:var(--ink-3)} .kv dd{margin:0;overflow-wrap:anywhere}
 .meter{height:8px;background:var(--surface-2);border-radius:4px;overflow:hidden;margin:10px 0 4px}
 .meter{position:relative}
-.meter i{display:block;height:100%;background:var(--s1);border-radius:4px}
+.meter i{display:block;height:100%;background:var(--tool-active);border-radius:4px}
 .meter i.warn{background:var(--warn)} .meter i.crit{background:var(--crit)}
-.meter b{position:absolute;top:0;bottom:0;width:2px;background:var(--ink-2);inset-inline-start:var(--at)}
+.meter b{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--ink);opacity:.78;inset-inline-start:var(--at);border-radius:2px}
 .lim .v{font-size:30px}
 .weeks{display:flex;gap:3px}
 .due{display:flex;gap:14px;align-items:center;margin-top:10px}
-.ring{flex:none;width:76px;height:76px;border-radius:50%;background:conic-gradient(var(--s1) var(--at),var(--surface-2) 0);display:grid;place-content:center;position:relative;text-align:center;line-height:1.3}
+.ring{flex:none;width:76px;height:76px;border-radius:50%;background:conic-gradient(var(--tool-active) var(--at),var(--surface-2) 0);display:grid;place-content:center;position:relative;text-align:center;line-height:1.3}
 .ring::before{content:"";position:absolute;inset:8px;border-radius:50%;background:var(--surface)}
 .ring>*{position:relative}
 .g2s{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
@@ -153,31 +252,150 @@ pre{white-space:pre-wrap;word-break:break-word;background:var(--surface-2);paddi
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-inline-end:6px}
 #tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--page);padding:6px 10px;border-radius:8px;font-size:12px;z-index:9;display:none;max-width:280px;white-space:pre-line}
 .empty{color:var(--ink-3);padding:20px;text-align:center}
-.back{background:none;border:1px solid var(--border);border-radius:8px;padding:4px 12px;cursor:pointer}
+.back{background:none;border:1px solid var(--border);border-radius:8px;padding:4px 12px;cursor:pointer;transition:border-color .15s,background .15s}
+.back:hover{border-color:var(--border-2);background:var(--surface-2)}
 .remote #runCard,.remote button.run{display:none}   /* mini app: view only */
 .remote select.set{pointer-events:none;opacity:.6}
+
+/* ---------- Modern styles shared upgrades (telemetry, bento, obsidian) ---------- */
+:root:not([data-style="classic"]) .app{grid-template-columns:224px 1fr}
+:root:not([data-style="classic"]) nav{padding:16px 14px}
+:root:not([data-style="classic"]) nav h1{display:flex;align-items:center;gap:11px;text-align:start;padding:4px 4px 14px;margin:0 0 12px;border-bottom:1px solid var(--border)}
+:root:not([data-style="classic"]) nav h1 img{width:42px;height:42px;margin:0;border-radius:10px;border:1px solid var(--border);flex:none;object-fit:cover}
+:root:not([data-style="classic"]) nav h1 .btitle{display:block;font-size:14.5px;font-weight:800;line-height:1.3;color:var(--ink)}
+:root:not([data-style="classic"]) nav h1 small{font-size:11.5px;line-height:1.4}
+:root:not([data-style="classic"]) nav button{padding:9px 12px;border-radius:10px;margin-bottom:2px}
+:root:not([data-style="classic"]) nav button.on svg{color:var(--s1)}
+:root:not([data-style="classic"]) nav .src{display:none!important}
+:root:not([data-style="classic"]) main>.src{display:inline-flex;align-self:flex-start;gap:4px;padding:4px;border-radius:12px;box-shadow:var(--card-sh);margin-bottom:14px}
+:root:not([data-style="classic"]) main>.src button{padding:6px 13px;border-radius:8px;font-size:13px}
+:root:not([data-style="classic"]) .tdot{display:inline-block}
+:root:not([data-style="classic"]) .src button.on{background:color-mix(in srgb,var(--tc,var(--s1)) 15%,transparent);color:var(--tc,var(--s1));font-weight:700}
+:root:not([data-style="classic"]) .bar h2{font-size:22px;font-weight:800;line-height:1.35}
+:root:not([data-style="classic"]) .card{padding:18px 20px}
+:root:not([data-style="classic"]) .card h3{font-size:14.5px;font-weight:700;color:var(--ink)}
+:root:not([data-style="classic"]) .stat .v{font-size:28px;font-weight:800}
+:root:not([data-style="classic"]) .meter{overflow:visible}
+:root:not([data-style="classic"]) .meter i{border-radius:999px}
+:root:not([data-style="classic"]) .chart .avg-l{stroke:var(--ink-3);stroke-width:1.2;stroke-dasharray:4 4;opacity:.75}
+:root:not([data-style="classic"]) .chart .b.peak{fill:var(--bar-peak)}
+:root:not([data-style="classic"]) .chart .b:hover{opacity:1;filter:brightness(1.16)}
+:root:not([data-style="classic"]) .tool:hover,:root:not([data-style="classic"]) .other:hover{border-color:var(--border-2)}
+
+/* Obsidian glass & pill accents */
+:root[data-style="obsidian"] .card,:root[data-style="obsidian"] nav{backdrop-filter:blur(14px)}
+:root[data-style="obsidian"] .seg{border-radius:999px;padding:3px 4px;backdrop-filter:blur(12px)}
+:root[data-style="obsidian"] .seg button{border-radius:999px}
+:root[data-style="obsidian"] main>.src{border-radius:999px;padding:4px 6px;backdrop-filter:blur(12px)}
+:root[data-style="obsidian"] main>.src button{border-radius:999px}
+:root[data-style="obsidian"] .other{border-radius:999px;padding:9px 18px}
+:root[data-style="obsidian"] #tip{backdrop-filter:blur(12px);border:1px solid var(--border-2)}
+:root[data-style="obsidian"] .dot[style*="var(--good)"]{box-shadow:0 0 0 4px color-mix(in srgb,var(--good) 24%,transparent)}
+
+/* Bento unified KPI & other-tools hairline strips */
+:root[data-style="bento"] .g4{gap:0;background:var(--surface);border:1px solid var(--border);border-radius:var(--card-r);overflow:hidden}
+:root[data-style="bento"] .g4 .card{border:0;border-radius:0;box-shadow:none;padding:20px 22px;border-inline-end:1px solid var(--border)}
+:root[data-style="bento"] .g4 .card:last-child{border-inline-end:0}
+:root[data-style="bento"] .g4 .stat .v{font-size:30px;font-weight:900}
+:root[data-style="bento"] .other-wrap{gap:0;background:var(--surface);border:1px solid var(--border);border-radius:var(--card-r);overflow:hidden}
+:root[data-style="bento"] .other-wrap .other{border:0;border-radius:0;box-shadow:none;padding:12px 18px;border-inline-end:1px solid var(--border)}
+:root[data-style="bento"] .other-wrap .other:last-child{border-inline-end:0}
+:root[data-style="bento"] .other-wrap .other:hover{background:var(--surface-2)}
+
+/* Single-tool pace badges & static gauge cards */
+.pace-pill{font-size:11px;font-weight:700;padding:2px 9px;border-radius:999px;background:color-mix(in srgb,var(--pc,var(--s1)) 16%,transparent);color:var(--pc,var(--s1));white-space:nowrap}
+.arc-card.static,.ring-card.static,.bento-winner.static,.bento-row.static{cursor:default}
+.bento-row.static{grid-template-columns:minmax(140px,1.15fr) minmax(0,1.2fr) 78px}
+.bento-row.static:hover .bento-tname{color:inherit}
+.title-dot{display:none;width:10px;height:10px;border-radius:50%;margin-inline-end:8px;vertical-align:1px}
+:root:not([data-style="classic"]) .title-dot{display:inline-block}
+
+/* Telemetry verdict strip & Arc gauge cards */
+.verdict-strip{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 18px;border-radius:var(--card-r);background:color-mix(in srgb,var(--vc,var(--s1)) 13%,var(--surface));border:1px solid color-mix(in srgb,var(--vc,var(--s1)) 38%,var(--border));margin-bottom:14px}
+.verdict-main{display:flex;align-items:center;gap:10px;font-size:14px;flex-wrap:wrap}
+.verdict-pill{font-size:11.5px;font-weight:700;padding:3px 10px;border-radius:999px;background:var(--vc,var(--s1));color:#fff}
+.arc-grid,.ring-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:14px}
+.arc-card,.ring-card{display:flex;flex-direction:column;gap:12px;cursor:pointer;text-align:start;font:inherit;color:inherit}
+.arc-card.best{border-color:color-mix(in srgb,var(--tc,var(--s1)) 55%,var(--border));background:color-mix(in srgb,var(--tc,var(--s1)) 5%,var(--surface))}
+.ring-card.best{border-color:color-mix(in srgb,var(--tc,var(--s1)) 50%,var(--border))}
+.arc-top{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%}
+.tool-id{display:flex;align-items:center;gap:8px;font-weight:800;font-size:15px}
+.arc-body{display:flex;align-items:center;gap:14px;width:100%}
+.arc-svg-wrap{width:120px;flex:none;display:flex;flex-direction:column;align-items:center}
+.arc-pct{font-size:18px;font-weight:800;line-height:1.2;margin-top:-24px;white-space:nowrap}
+.arc-cap{font-size:11px;color:var(--ink-3);margin-top:4px}
+.arc-bars{flex:1;min-width:0;display:flex;flex-direction:column;gap:9px}
+.meter-row{display:flex;flex-direction:column;gap:3px}
+.meter-meta{display:flex;justify-content:space-between;gap:6px;font-size:12px;color:var(--ink-2)}
+.meter-meta b{color:var(--ink);font-weight:700;white-space:nowrap}
+.reset-line{font-size:11.5px;color:var(--ink-3);padding-top:8px;border-top:1px solid var(--border);display:flex;justify-content:space-between;gap:8px;width:100%;margin-top:auto}
+
+/* Bento asymmetric hero + comparison stack */
+.bento-hero{display:grid;grid-template-columns:minmax(260px,1fr) minmax(0,1.45fr);gap:14px}
+.bento-winner{display:flex;flex-direction:column;justify-content:space-between;gap:14px;cursor:pointer;text-align:start;font:inherit;color:inherit}
+.bento-winner:hover{border-color:var(--border-2)}
+.winner-tag{display:inline-flex;align-items:center;gap:7px;align-self:flex-start;font-size:12px;font-weight:700;padding:4px 11px;border-radius:999px;background:color-mix(in srgb,var(--vc,var(--s1)) 14%,transparent);color:var(--vc,var(--s1))}
+.winner-big{font-size:clamp(36px,4vw,48px);font-weight:900;line-height:1.1;color:var(--ink);white-space:nowrap}
+.winner-unit{font-size:17px;font-weight:600;color:var(--ink-2);margin-inline-start:6px}
+.winner-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--border);font-size:12px;color:var(--ink-3)}
+.bento-stack{display:flex;flex-direction:column;justify-content:center;padding:8px 20px!important}
+.bento-row{display:grid;grid-template-columns:120px minmax(0,1fr) 78px;align-items:center;gap:12px;padding:13px 0;border:0;border-bottom:1px solid var(--border);background:none;text-align:start;font:inherit;color:inherit;cursor:pointer;width:100%}
+.bento-row:last-child{border-bottom:0}
+.bento-row:hover .bento-tname{color:var(--tc,var(--s1))}
+.bento-tname{font-weight:800;font-size:14.5px;display:flex;align-items:center;gap:7px;transition:color .15s}
+.bento-bars{display:flex;flex-direction:column;gap:6px;min-width:0}
+.bento-bline{display:grid;grid-template-columns:minmax(64px,auto) 1fr;align-items:center;gap:8px;font-size:12px;color:var(--ink-2)}
+.bento-bline .meter{margin:0;height:6px}
+.bento-free{text-align:end}
+.bento-free strong{display:block;font-size:18px;font-weight:800;line-height:1.2;white-space:nowrap}
+.bento-free span{font-size:11px;color:var(--ink-3)}
+
+/* Obsidian circular ring cards */
+.ring-flex{display:flex;align-items:center;gap:14px;width:100%}
+.ring-box{position:relative;width:94px;height:94px;flex:none;display:grid;place-items:center}
+.ring-box svg{width:94px;height:94px;transform:rotate(-90deg)}
+.ring-val{position:absolute;text-align:center;line-height:1.2}
+.ring-val strong{display:block;font-size:15px;font-weight:800;white-space:nowrap}
+.ring-val span{font-size:10px;color:var(--ink-3)}
+.ring-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
+.ring-srow{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;color:var(--ink-2)}
+.ring-srow b{color:var(--ink);white-space:nowrap}
+.rec-badge{font-size:11px;font-weight:700;padding:2px 9px;border-radius:999px;background:color-mix(in srgb,var(--tc,var(--s1)) 18%,transparent);color:var(--tc,var(--s1))}
+
+#range button{padding:4px 9px;font-size:13px}
 /* four limit cards: two rows of two rather than three and a leftover */
 @media (min-width:761px) and (max-width:1270px){ .g2s:has(>:nth-child(4):last-child){grid-template-columns:1fr 1fr} }
+@media (min-width:761px){ .arc-grid:has(>:nth-child(4):last-child),.ring-grid:has(>:nth-child(4):last-child){grid-template-columns:1fr 1fr} }
+@media (max-width:1020px){
+  .bento-hero{grid-template-columns:1fr}
+  :root[data-style="bento"] .g4{grid-template-columns:repeat(2,1fr)}
+  :root[data-style="bento"] .g4 .card:nth-child(2){border-inline-end:0}
+  :root[data-style="bento"] .g4 .card:nth-child(1),:root[data-style="bento"] .g4 .card:nth-child(2){border-bottom:1px solid var(--border)}
+}
 @media (max-width:760px){
   .wide{display:none}
   td:has(>.tag){white-space:nowrap}   /* the table scrolls sideways; wrapped tags would make every row tall */
-  .app{grid-template-columns:1fr}
+  .app,:root:not([data-style="classic"]) .app{grid-template-columns:1fr}
   /* bottom tab bar, like a phone app */
-  nav{position:fixed;inset:auto 0 0 0;top:auto;height:auto;z-index:5;display:flex;padding:4px 2px calc(4px + env(safe-area-inset-bottom));
+  nav,:root:not([data-style="classic"]) nav{position:fixed;inset:auto 0 0 0;top:auto;height:auto;z-index:5;display:flex;padding:4px 2px calc(4px + env(safe-area-inset-bottom));
       border:0;border-top:1px solid var(--border);box-shadow:0 -2px 12px rgb(0 0 0 / .08)}
-  nav h1, nav .l, nav .src{display:none}
-  main>.src{display:flex} main>.src button{flex:1 1 0}
-  nav button{flex:1 1 0;min-width:0;flex-direction:column;gap:2px;padding:6px 0 4px;border-radius:10px;text-align:center;
-             font-size:10.5px;line-height:1.3;white-space:nowrap}
+  nav h1, nav .l, nav .src{display:none!important}
+  main>.src,:root:not([data-style="classic"]) main>.src{display:flex;width:100%} main>.src button{flex:1 1 0;justify-content:center;padding:5px 4px;font-size:12px}
+  nav button,:root:not([data-style="classic"]) nav button{flex:1 1 0;min-width:0;flex-direction:column;gap:2px;padding:6px 0 4px;border-radius:10px;text-align:center;
+             font-size:10.5px;line-height:1.3;white-space:nowrap;margin:0}
   nav button:hover{background:none}
-  nav button.on{background:none;color:var(--q5)}
+  nav button.on{background:none;color:var(--s1)}
   nav button.on svg{background:var(--accent-bg);border-radius:12px}
   nav svg{width:44px;height:26px;padding:3px 0}
   nav .s{display:block;overflow:hidden;text-overflow:ellipsis;max-width:100%}
   main{padding:16px 16px calc(84px + env(safe-area-inset-bottom))}
   .seg{flex-wrap:wrap} .seg button{padding:4px 10px}
-  .g2,.duo{grid-template-columns:1fr}
-  .bar h2{order:-2} #theme{order:-1}   /* the theme button stays beside the title */
+  .g2,.duo,.arc-grid,.ring-grid{grid-template-columns:1fr}
+  :root[data-style="bento"] .other-wrap .other{border-inline-end:0;border-bottom:1px solid var(--border)}
+  :root[data-style="bento"] .other-wrap .other:last-child{border-bottom:0}
+  .bento-row,.bento-row.static{grid-template-columns:1fr auto;gap:8px} .bento-bars{grid-column:1/-1}
+  .bar h2{order:-2} #stylePick,#theme{order:-1}   /* style picker and theme button stay beside the title */
+  #stylePick{flex:0 0 auto;max-width:128px;font-size:12px;padding:3px 6px!important}
   #range.off, #updated:empty{display:none}
   #range{flex:1 1 100%;flex-wrap:nowrap} #range button{flex:1 1 auto;padding:4px 0;font-size:13px}
   .lim{display:grid;grid-template-columns:1fr auto;align-items:center} .lim>*{grid-column:1/-1}   /* name and number on one line */
@@ -189,7 +407,7 @@ pre{white-space:pre-wrap;word-break:break-word;background:var(--surface-2);paddi
 <body>
 <div class="app">
   <nav id="nav">
-    <h1><img src="/icon.ico" alt="AI Code Dash"><small id="srcDir"></small></h1>
+    <h1><img src="/icon.ico" alt="AI Code Dash"><span><span class="btitle ltr">AI Code Dash</span><small id="srcDir"></small></span></h1>
     <div class="seg src"></div>
   </nav>
   <main>
@@ -201,6 +419,12 @@ pre{white-space:pre-wrap;word-break:break-word;background:var(--surface-2);paddi
       <span id="adv"></span>
       <div class="seg" id="range"></div>
       <span class="custom" id="custom">از <input type="text" id="jfrom" dir="ltr" autocomplete="off" placeholder="۱۴۰۵/۰۹/۰۱" title="تاریخ شمسی (مثلاً 1405/09/01) یا انتخاب از تقویم"> تا <input type="text" id="jto" dir="ltr" autocomplete="off" placeholder="۱۴۰۵/۰۹/۳۰" title="تاریخ شمسی (مثلاً 1405/09/30) یا انتخاب از تقویم"> <button class="back" id="japply">اعمال</button></span>
+      <select class="style-pick" id="stylePick" title="سبک طراحی" aria-label="سبک طراحی">
+        <option value="classic">کلاسیک (فعلی)</option>
+        <option value="telemetry">کابین خلبان</option>
+        <option value="bento">بِنتو معمارانه</option>
+        <option value="obsidian">شیشه سیگنالی</option>
+      </select>
       <button class="back" id="theme" title="تغییر پوسته" aria-label="تغییر پوسته">◐</button>
     </div>
     <div id="view"></div>
@@ -233,9 +457,12 @@ const MODEL_COLORS = [
   ['astra', 2], ['sol', 1], ['terra', 3], ['luna', 6], ['codex', 4], ['gpt', 6],
   ['neon', 7], ['hydrogen', 1], ['flash', 3], ['gemini', 7],
 ];
-const st = {src:'claude', tab:'overview', days:30, project:'', q:'', live:null, sort:{k:'last', dir:'desc'}, psort:{k:'cost', dir:'desc'}};
+const STYLES = ['classic', 'telemetry', 'bento', 'obsidian'];
+const srcColor = k => ({claude:'var(--c-claude)', codex:'var(--c-codex)', antigravity:'var(--c-antigravity)'}[k] || 'var(--c-all)');
+const st = {src:'claude', tab:'overview', days:30, style:'telemetry', project:'', q:'', live:null, sort:{k:'last', dir:'desc'}, psort:{k:'cost', dir:'desc'}};
 try { Object.assign(st, JSON.parse(localStorage.getItem('cd') || '{}')); } catch {}
 if (!SRC[st.src]) st.src = 'claude';
+if (!STYLES.includes(st.style)) st.style = 'telemetry';
 function fitSrc(){   // tabs that only make sense for a single tool give way in "all" mode
   if (st.src === 'all' && !ALL_TABS.includes(st.tab)) st.tab = 'overview';
   if (st.src !== 'claude' && st.days === 'p') st.days = 30;
@@ -243,7 +470,7 @@ function fitSrc(){   // tabs that only make sense for a single tool give way in 
 if (!TABS.some(t => t[0] === st.tab)) st.tab = 'overview';
 fitSrc();
 const $ = s => document.querySelector(s);
-const save = () => { try { localStorage.setItem('cd', JSON.stringify({src:st.src, tab:st.tab, days:st.days, from:st.from, to:st.to, theme:st.theme, runDir:st.runDir, sort:st.sort, psort:st.psort, daily:st.daily, hideTools:st.hideTools})); } catch {} };
+const save = () => { try { localStorage.setItem('cd', JSON.stringify({src:st.src, tab:st.tab, days:st.days, from:st.from, to:st.to, theme:st.theme, style:st.style, runDir:st.runDir, sort:st.sort, psort:st.psort, daily:st.daily, hideTools:st.hideTools})); } catch {} };
 const rq = () => 'src=' + st.src + '&' + period();
 const period = () => st.days === 'p' ? 'period=plan' : st.days === 't' ? `from=${iso(new Date())}&to=${iso(new Date())}` : st.days === 'c' && st.from && st.to ? `from=${st.from}&to=${st.to}` : `days=${st.days === 'c' ? 30 : st.days}`;
 
@@ -286,6 +513,8 @@ function jMonthDays(y, m){ return m <= 6 ? 31 : m <= 11 ? 30 : j2g(y, 12, 30) ? 
 // ---------- format
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fa = (n, d=0) => Number(n||0).toLocaleString('fa-IR', {maximumFractionDigits:d});
+const pctNum = (v, d=1) => Math.round(Math.min(100, Math.max(0, Number(v || 0))) * (d ? 10 : 1)) / (d ? 10 : 1);
+const pctStr = (v, d=1) => fa(pctNum(v, d), d) + '٪\u200f';
 const tok = n => n >= 1e9 ? fa(n/1e9,2)+'\u00a0میلیارد' : n >= 1e6 ? fa(n/1e6,1)+'\u00a0میلیون' : n >= 1e3 ? fa(n/1e3,1)+'\u00a0هزار' : fa(n);
 const usd = c => fa(c, c < 10 ? 2 : 0) + '\u00a0دلار';
 const axUsd = (v, ax) => ax ? fa(v, v < 5 ? 2 : 0) + '$' : usd(v);   // chart axis / tooltip
@@ -337,6 +566,7 @@ function hbars(rows, opt={}){
     <div class="t" data-tip="${esc(r.tip ?? (r.n + '\n' + fa(r.v)))}"><i style="width:${r.v/max*100}%;background:${r.c || 'var(--s1)'}"></i></div>
     <div class="c">${r.txt ?? fa(r.v)}</div>`).join('') + `</div>`;
 }
+let chartUid = 0;
 function barChart(rows, fmt, maxW = 480){
   if (!rows.length) return `<div class="empty">داده‌ای نیست</div>`;
   const W = Math.min(maxW, $('#view').clientWidth - 34), H = 170, P = {l:46, r:6, t:8, b:22};
@@ -345,11 +575,19 @@ function barChart(rows, fmt, maxW = 480){
   const y = v => H - P.b - v / max * (H - P.t - P.b);
   const ticks = [0, .5, 1].map(f => max * f);
   const every = Math.ceil(rows.length / (W / 80));
+  const modern = st.style !== 'classic', gid = modern ? `bg${++chartUid}` : '';
+  const peakIdx = modern && rows.length >= 3 && max > 0 ? rows.reduce((best, r, i) => r.v > rows[best].v ? i : best, 0) : -1;
+  const nz = rows.filter(r => r.v > 0);
+  const avg = modern && nz.length >= 3 ? rows.reduce((a, r) => a + r.v, 0) / rows.length : 0;
   let s = `<svg viewBox="0 0 ${W} ${H}" role="img">`;
+  if (modern) s += `<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--bar-top)"/><stop offset="100%" stop-color="var(--bar-bot)"/></linearGradient></defs>`;
   ticks.forEach(t => s += `<line class="grid-l" x1="${P.l}" x2="${W-P.r}" y1="${y(t)}" y2="${y(t)}"/><text class="ax" direction="ltr" x="${P.l-6}" y="${y(t)+4}" text-anchor="end">${esc(fmt(t,true))}</text>`);
+  if (avg > 0) s += `<line class="avg-l" x1="${P.l}" x2="${W-P.r}" y1="${y(avg).toFixed(1)}" y2="${y(avg).toFixed(1)}"/>`;
   rows.forEach((r, i) => {
     const x = P.l + i * step + (step - bw) / 2, top = y(r.v), h = H - P.b - top, rad = Math.min(4, h, bw/2);
-    if (h > 0.5) s += `<path class="b" d="M${x},${H-P.b} V${top+rad} Q${x},${top} ${x+rad},${top} H${x+bw-rad} Q${x+bw},${top} ${x+bw},${top+rad} V${H-P.b} Z"/>`;
+    const isPeak = i === peakIdx && r.v > 0;
+    const fillAttr = modern && !isPeak ? ` style="fill:url(#${gid})"` : '';
+    if (h > 0.5) s += `<path class="b${isPeak ? ' peak' : ''}"${fillAttr} d="M${x},${H-P.b} V${top+rad} Q${x},${top} ${x+rad},${top} H${x+bw-rad} Q${x+bw},${top} ${x+bw},${top+rad} V${H-P.b} Z"/>`;
     s += `<rect x="${P.l + i * step}" y="${P.t}" width="${step}" height="${H-P.t-P.b}" fill="transparent" data-tip="${esc(r.tip)}"/>`;
     if (i % every === 0) s += `<text class="ax" x="${x + bw/2}" y="${H-6}" text-anchor="middle">${esc(r.label)}</text>`;
   });
@@ -384,7 +622,7 @@ function usageChart(rows, lines){   // rows: [time, percent of each line]; lines
   });
   rows.forEach((r, i) => {   // hover strip around each sample
     const a = i ? (x(rows[i-1][0]) + x(r[0])) / 2 : P.l, b = i < rows.length - 1 ? (x(r[0]) + x(rows[i+1][0])) / 2 : W - P.r;
-    s += `<rect x="${a}" y="${P.t}" width="${Math.max(b - a, .5)}" height="${H-P.t-P.b}" fill="transparent" data-tip="${esc(when(r[0]))}${lines.map(([n], j) => `\n${n}: ${r[j+1] == null ? '—' : fa(r[j+1], 1) + '٪'}`).join('')}"/>`;
+    s += `<rect x="${a}" y="${P.t}" width="${Math.max(b - a, .5)}" height="${H-P.t-P.b}" fill="transparent" data-tip="${esc(when(r[0]))}${lines.map(([n], j) => `\n${n}: ${r[j+1] == null ? '—' : pctStr(r[j+1])}`).join('')}"/>`;
   });
   return `<div class="chart">${s}</svg></div>`;
 }
@@ -487,20 +725,122 @@ function freeCard(all){
   if (!free.length) return '';
   const top = free[0], soon = free.filter(f => f.w.resetsAt).sort((a, b) => Date.parse(a.w.resetsAt) - Date.parse(b.w.resetsAt))[0];
   return `<div class="card mt"><h3>الان با کدام ابزار کار کنم؟</h3>
-    <div>${top.left >= 5 ? `<b>${SRC[top.k][0]}</b> بیشترین سهمیه خالی را دارد: ${fa(top.left)}٪.` : `سهمیه همه ابزارها تقریباً پر است${soon ? `؛ زودترین ریست: ${SRC[soon.k][0]}، ${resetWhen(soon.w.resetsAt)}` : ''}.`}</div>
-    <table class="mt"><tr><th>ابزار</th><th>سهمیه خالی</th><th>تنگ‌ترین محدودیت</th><th>ریست</th></tr>${free.map(f => `<tr><td>${SRC[f.k][0]}</td><td>${fa(f.left)}٪</td><td>${limitName(f.w)}</td><td>${f.w.resetsAt && !winState(f.w).over ? resetWhen(f.w.resetsAt) : '—'}</td></tr>`).join('')}</table></div>`;
+    <div>${top.left >= 5 ? `<b>${SRC[top.k][0]}</b> بیشترین سهمیه خالی را دارد: ${pctStr(top.left)}.` : `سهمیه همه ابزارها تقریباً پر است${soon ? `؛ زودترین ریست: ${SRC[soon.k][0]}، ${resetWhen(soon.w.resetsAt)}` : ''}.`}</div>
+    <table class="mt"><tr><th>ابزار</th><th>سهمیه خالی</th><th>تنگ‌ترین محدودیت</th><th>ریست</th></tr>${free.map(f => `<tr><td>${SRC[f.k][0]}</td><td>${pctStr(f.left)}</td><td>${limitName(f.w)}</td><td>${f.w.resetsAt && !winState(f.w).over ? resetWhen(f.w.resetsAt) : '—'}</td></tr>`).join('')}</table></div>`;
 }
 const noLimit = l => l.error ? `<span class="small" style="color:var(--crit)">${esc(l.error)}</span>` : `<span class="small muted">${l.busy ? 'در حال گرفتن لیمیت…' : 'لیمیتی گزارش نشده'}</span>`;
 // the tools not chosen, one line each with the window freest() picks (the rest on hover); a click shows that tool
 function otherTools(all){
   const free = freest(all);
-  return `<div class="grid g2 mt">${SRCS.map((k, i) => {
+  return `<div class="grid g2 mt other-wrap">${SRCS.map((k, i) => {
     if (k === st.src) return '';
-    const l = all[i], f = free.find(x => x.k === k), s = f && winState(f.w);
-    const tip = [...(l.windows || []).filter(w => w.pct != null).map(w => `${limitName(w)}: ${fa(winState(w).pct, 1)}٪`), esc(l.stale)].filter(Boolean).join('\n');
-    return `<button class="card other" data-src="${k}" data-tip="${tip}"><b>${SRC[k][0]}</b>${l.stale ? '<span class="small" style="color:var(--warn-ink)">⚠</span>' : ''}${f ? `<span class="meter"><i class="${s.sev}" style="width:${Math.min(100, s.pct)}%"></i></span><b>${fa(s.pct, 1)}٪</b>
+    const l = all[i], f = free.find(x => x.k === k), s = f && winState(f.w), col = srcColor(k);
+    const tip = [...(l.windows || []).filter(w => w.pct != null).map(w => `${limitName(w)}: ${pctStr(winState(w).pct)}`), esc(l.stale)].filter(Boolean).join('\n');
+    return `<button class="card other" data-src="${k}" style="--tool-active:${col}" data-tip="${tip}"><span class="tdot" style="background:${col}"></span><b>${SRC[k][0]}</b>${l.stale ? '<span class="small" style="color:var(--warn-ink)">⚠</span>' : ''}${f ? `<span class="meter"><i class="${s.sev}" style="width:${Math.min(100, s.pct)}%"></i></span><b>${pctStr(s.pct)}</b>
       <span class="small muted">${f.w.resetsAt && !s.over ? 'ریست: ' + resetWhen(f.w.resetsAt) : limitName(f.w)}</span>` : noLimit(l)}</button>`;
   }).join('')}</div>`;
+}
+// modern multi-tool quota deck for telemetry, bento, and obsidian (classic uses toolCards + freeCard)
+function allToolsDeck(all){
+  if (st.style === 'classic') return toolCards(all) + freeCard(all);
+  const free = freest(all), top = free[0];
+  const soon = free.filter(f => f.w.resetsAt).sort((a, b) => Date.parse(a.w.resetsAt) - Date.parse(b.w.resetsAt))[0];
+  const winPace = w => {
+    if (!w.resetsAt) return null;
+    const left = Date.parse(w.resetsAt) - Date.now();
+    return left > 0 ? Math.min(100, Math.max(0, 100 - left / span(w) * 100)) : null;
+  };
+  const resetTxt = (f) => !f ? '—' : winState(f.w).over ? 'ریست شد' : f.w.resetsAt ? resetWhen(f.w.resetsAt) : 'نامشخص';
+  const staleHtml = l => `<span class="small ${l.stale ? '' : 'muted'}" ${l.stale ? `style="color:var(--warn-ink)" data-tip="${esc(l.stale)}"` : ''}>${l.stale ? '⚠ ' : ''}${l.at ? ago(l.at) : ''}</span>`;
+
+  if (st.style === 'telemetry') {
+    const vc = top && top.left >= 5 ? srcColor(top.k) : 'var(--warn)';
+    const verdict = top ? `<div class="verdict-strip" style="--vc:${vc}">
+      <div class="verdict-main">
+        <span class="verdict-pill">${top.left >= 5 ? 'پیشنهاد الان' : 'سهمیه‌ها پر'}</span>
+        <span>${top.left >= 5 ? `<b class="ltr">${SRC[top.k][0]}</b> بیشترین سهمیه آزاد را دارد: <b class="num">${pctStr(top.left)} خالی</b>` : `سهمیه همه ابزارها تقریباً پر است${soon ? `؛ زودترین ریست: <b class="ltr">${SRC[soon.k][0]}</b> (${resetWhen(soon.w.resetsAt)})` : ''}`}</span>
+      </div>
+      <div class="small muted num">${top.left >= 5 ? `تنگ‌ترین محدودیت: ${limitName(top.w)} · ریست ${resetTxt(top)}` : ''}</div>
+    </div>` : '';
+    const r = 49, arcLen = Math.PI * r;
+    const cards = SRCS.map((k, i) => {
+      const l = all[i], f = free.find(x => x.k === k), wins = (l.windows || []).filter(w => w.pct != null);
+      const best = top && top.k === k && top.left >= 5, col = srcColor(k);
+      const dash = f ? (pctNum(f.left) / 100) * arcLen : 0;
+      const body = wins.length ? `<div class="arc-body">
+        <div class="arc-svg-wrap">
+          <svg width="118" height="68" viewBox="0 0 118 68" aria-hidden="true">
+            <path d="M 10 58 A 49 49 0 0 1 108 58" fill="none" stroke="var(--surface-2)" stroke-width="7.5" stroke-linecap="round"/>
+            ${dash > .5 ? `<path d="M 10 58 A 49 49 0 0 1 108 58" fill="none" stroke="${col}" stroke-width="7.5" stroke-linecap="round" stroke-dasharray="${dash.toFixed(1)} ${arcLen.toFixed(1)}"/>` : ''}
+          </svg>
+          <div class="arc-pct">${f ? pctStr(f.left) : '—'}</div>
+          <div class="arc-cap">سهمیه آزاد</div>
+        </div>
+        <div class="arc-bars">${wins.map(w => {
+          const {pct, sev} = winState(w), at = winPace(w);
+          return `<div class="meter-row"><div class="meter-meta"><span>${limitName(w)}</span><b>${pctStr(pct)}</b></div>
+            <div class="meter" style="margin:0;height:7px"><i class="${sev}" style="width:${Math.min(100, pct)}%;${sev ? '' : `background:${col}`}"></i>${at != null ? `<b style="--at:${at.toFixed(1)}%"></b>` : ''}</div></div>`;
+        }).join('')}</div>
+      </div>` : noLimit(l);
+      return `<button class="card arc-card${best ? ' best' : ''}" data-src="${k}" style="--tc:${col}">
+        <div class="arc-top"><div class="tool-id"><span class="tdot" style="background:${col}"></span><span class="ltr">${SRC[k][0]}</span>${l.plan ? `<span class="tag ltr">${esc(l.plan)}</span>` : ''}</div>${staleHtml(l)}</div>
+        ${body}
+        <div class="reset-line"><span>ریست بعدی</span><span class="num">${resetTxt(f)}</span></div>
+      </button>`;
+    }).join('');
+    return `${verdict}<div class="arc-grid">${cards}</div>`;
+  }
+
+  if (st.style === 'bento') {
+    const vc = top && top.left >= 5 ? srcColor(top.k) : 'var(--warn)';
+    const hero = top ? `<button class="card bento-winner" data-src="${top.k}" style="--vc:${vc}">
+      <div>
+        <span class="winner-tag"><span class="tdot" style="background:${vc}"></span>${top.left >= 5 ? 'بهترین انتخاب همین الان' : 'وضعیت سهمیه‌ها'}</span>
+        <div style="margin-top:14px"><span class="winner-big">${pctStr(top.left)}</span><span class="winner-unit">سهمیه آزاد</span></div>
+        <div class="small" style="color:var(--ink-2);margin-top:8px">${top.left >= 5 ? `<b class="ltr">${SRC[top.k][0]}</b> کمترین فشار سهمیه را دارد و برای کار جدید آماده است.` : `سهمیه همه ابزارها تقریباً پر است${soon ? `؛ زودترین ریست: ${SRC[soon.k][0]}` : ''}.`}</div>
+      </div>
+      <div class="winner-foot"><span>${limitName(top.w)}</span><span class="num">ریست: ${resetTxt(top)}</span></div>
+    </button>` : `<div class="card bento-winner"><div class="empty">لیمیتی گزارش نشده</div></div>`;
+    const stack = SRCS.map((k, i) => {
+      const l = all[i], f = free.find(x => x.k === k), wins = (l.windows || []).filter(w => w.pct != null), col = srcColor(k);
+      const bars = wins.length ? wins.map(w => {
+        const {pct, sev} = winState(w), at = winPace(w);
+        return `<div class="bento-bline"><span>${limitName(w)}</span><div class="meter"><i class="${sev}" style="width:${Math.min(100, pct)}%;${sev ? '' : `background:${col}`}"></i>${at != null ? `<b style="--at:${at.toFixed(1)}%"></b>` : ''}</div></div>`;
+      }).join('') : noLimit(l);
+      return `<button class="bento-row" data-src="${k}" style="--tc:${col}">
+        <div><div class="bento-tname"><span class="tdot" style="background:${col}"></span><span class="ltr">${SRC[k][0]}</span></div><div class="small muted">${l.at ? ago(l.at) : ''}</div></div>
+        <div class="bento-bars">${bars}</div>
+        <div class="bento-free"><strong>${f ? pctStr(f.left) : '—'}</strong><span>آزاد</span></div>
+      </button>`;
+    }).join('');
+    return `<div class="bento-hero">${hero}<div class="card bento-stack">${stack}</div></div>`;
+  }
+
+  // obsidian: circular ring gauges
+  const r = 39, circ = 2 * Math.PI * r;
+  const cards = SRCS.map((k, i) => {
+    const l = all[i], f = free.find(x => x.k === k), wins = (l.windows || []).filter(w => w.pct != null);
+    const best = top && top.k === k && top.left >= 5, col = srcColor(k);
+    const dash = f ? (pctNum(f.left) / 100) * circ : 0;
+    const body = wins.length ? `<div class="ring-flex">
+      <div class="ring-box">
+        <svg viewBox="0 0 94 94" aria-hidden="true">
+          <circle cx="47" cy="47" r="${r}" fill="none" stroke="var(--surface-2)" stroke-width="6.5"/>
+          ${dash > .5 ? `<circle cx="47" cy="47" r="${r}" fill="none" stroke="${col}" stroke-width="6.5" stroke-linecap="round" stroke-dasharray="${dash.toFixed(1)} ${circ.toFixed(1)}"/>` : ''}
+        </svg>
+        <div class="ring-val"><strong>${f ? pctStr(f.left) : '—'}</strong><span>آزاد</span></div>
+      </div>
+      <div class="ring-info">
+        ${wins.map(w => `<div class="ring-srow"><span>${limitName(w)}</span><b>${pctStr(winState(w).pct)} مصرف</b></div>`).join('')}
+        <div class="small muted num" style="margin-top:2px">ریست: ${resetTxt(f)}</div>
+      </div>
+    </div>` : noLimit(l);
+    return `<button class="card ring-card${best ? ' best' : ''}" data-src="${k}" style="--tc:${col}">
+      <div class="arc-top"><div class="tool-id"><span class="tdot" style="background:${col}"></span><span class="ltr">${SRC[k][0]}</span>${l.plan ? `<span class="tag ltr">${esc(l.plan)}</span>` : ''}</div>${best ? '<span class="rec-badge">پیشنهاد الان</span>' : staleHtml(l)}</div>
+      ${body}
+    </button>`;
+  }).join('');
+  return `<div class="ring-grid">${cards}</div>`;
 }
 // every tool's limits side by side; a click shows that tool
 function toolCards(all){
@@ -508,7 +848,7 @@ function toolCards(all){
     const l = all[i], wins = (l.windows || []).filter(w => w.pct != null);
     const rows = wins.map(w => {
       const {over, pct, sev} = winState(w);
-      return `<div class="row"><span>${limitName(w)}</span><b>${fa(pct, 1)}٪</b></div>
+      return `<div class="row"><span>${limitName(w)}</span><b>${pctStr(pct)}</b></div>
         <div class="meter"><i class="${sev}" style="width:${Math.min(100, pct)}%"></i></div>
         <div class="small muted" style="margin-bottom:8px">${over ? 'ریست شد؛ منتظر عدد تازه' : w.resetsAt ? 'ریست: ' + resetWhen(w.resetsAt) : 'ریست هنوز معلوم نیست'}</div>`; }).join('');
     return `<button class="card tool" data-src="${k}"><h3><span>${SRC[k][0]}${l.plan ? ` <span class="tag ltr">${esc(l.plan)}</span>` : ''}</span>
@@ -526,7 +866,7 @@ function limitCards(l){
   return wins.map(w => {
     const left = new Date(w.resetsAt) - Date.now(), {over, sev} = winState(w);
     if (over) return `<div class="card stat lim"><h3>${limitName(w)}</h3>
-      <div class="v">۰٪</div><div class="meter"><i style="width:0"></i></div>
+      <div class="v">${pctStr(0)}</div><div class="meter"><i style="width:0"></i></div>
       <div class="small">ریست شد ${resetWhen(w.resetsAt)}</div><div class="small muted">منتظر عدد تازه</div>${stale}
       ${w.group === 'session' ? local : ''}</div>`;
     const at = Math.min(100, Math.max(0, 100 - left / span(w) * 100));
@@ -534,9 +874,9 @@ function limitCards(l){
     const pace = w.pct >= 100 ? 'سهمیه پر شده' : w.pct > at ? 'مصرف تند' : at - w.pct <= 5 ? 'مصرف متعادل' : 'مصرف آرام';
     // an idle window has no reset time, so there is no elapsed time to compare with
     return `<div class="card stat lim"><h3>${limitName(w)}</h3>
-      <div class="v">${fa(w.pct, 1)}٪</div>
-      <div class="meter" data-tip="نوار: سهمیه مصرف‌شده (${fa(w.pct)}٪)${w.resetsAt ? `\nخط: زمان سپری‌شده (${fa(at)}٪)\nنوار جلوتر از خط = خطر تمام شدن پیش از ریست` : ''}"><i class="${sev}" style="width:${Math.min(100, w.pct)}%"></i>${w.resetsAt ? `<b style="--at:${at}%"></b>` : ''}</div>
-      ${w.resetsAt ? `<div class="small">${pace} · ${fa(at)}٪ زمان گذشته</div>` : ''}
+      <div class="v">${pctStr(w.pct)}</div>
+      <div class="meter" data-tip="نوار: سهمیه مصرف‌شده (${pctStr(w.pct)})${w.resetsAt ? `\nخط: زمان سپری‌شده (${pctStr(at, 0)})\nنوار جلوتر از خط = خطر تمام شدن پیش از ریست` : ''}"><i class="${sev}" style="width:${Math.min(100, w.pct)}%"></i>${w.resetsAt ? `<b style="--at:${at}%"></b>` : ''}</div>
+      ${w.resetsAt ? `<div class="small">${pace} · ${pctStr(at, 0)} زمان گذشته</div>` : ''}
       <div class="small">ریست: ${w.resetsAt ? resetWhen(w.resetsAt) : 'هنوز معلوم نیست'}</div>${w.resetsAt ? `<div class="small muted">${dur(left)} دیگر</div>` : ''}${stale}
       ${w.group === 'session' ? local : ''}</div>`;
   }).join('');
@@ -587,7 +927,7 @@ function weeksCard(l){
     <tr><th>دوره</th><th>توکن</th><th>هزینه</th><th>درصد دیده‌شده</th><th>برآورد ۱۰۰٪</th></tr>
     ${ws.map(w => { const e = Date.parse(w.end), spanMs = (w.minutes || 10080) * 6e4, f = full(w.seen), cur = e > Date.now();
       return `<tr><td>${df.format(e - spanMs)} تا ${df.format(e)}${cur ? ' <span class="tag">جاری</span>' : ''}</td><td>${tok(w.tokens)}</td><td>${usd(w.cost)}</td>
-        <td>${w.seen ? fa(w.seen.pct) + '٪' : '—'}</td><td>${f ? `${tok(f.tok)} · ${usd(f.cost)}` : '—'}</td></tr>`; }).join('')}
+        <td>${w.seen ? pctStr(w.seen.pct) : '—'}</td><td>${f ? `${tok(f.tok)} · ${usd(f.cost)}` : '—'}</td></tr>`; }).join('')}
     </table>${sum}
     <div class="small muted">${vendor} سقف را به توکن اعلام نمی‌کند؛ برآورد = توکن این دستگاه ÷ درصد سهمیه. مصرف وب و دستگاه‌های دیگر در درصد هست ولی در این لاگ‌ها نیست، پس سقف واقعی دست‌کم همین است.</div></div>`;
 }
@@ -597,7 +937,7 @@ function blocksCard(a){
   const per = fb.length && fw.length ? median(fw.map(f => f.cost)) / median(fb.map(f => f.cost)) : 0;
   return `<div class="card"><h3>سقف ۵ ساعته</h3>${a.blocks.length ? `<table>
     <tr><th>ریست</th><th>درصد</th><th>توکن</th><th>هزینه</th><th>برآورد ۱۰۰٪</th></tr>
-    ${a.blocks.map(b => { const f = full(b); return `<tr><td>${when(b.end)}</td><td>${fa(b.pct)}٪</td><td>${tok(b.tok)}</td><td>${usd(b.cost)}</td><td>${f ? `${tok(f.tok)} · ${usd(f.cost)}` : '—'}</td></tr>`; }).join('')}</table>` : '<div class="empty">هنوز خوانشی ثبت نشده؛ با هر خواندن سهمیه (داشبورد یا ربات) ثبت می‌شود.</div>'}
+    ${a.blocks.map(b => { const f = full(b); return `<tr><td>${when(b.end)}</td><td>${pctStr(b.pct)}</td><td>${tok(b.tok)}</td><td>${usd(b.cost)}</td><td>${f ? `${tok(f.tok)} · ${usd(f.cost)}` : '—'}</td></tr>`; }).join('')}</table>` : '<div class="empty">هنوز خوانشی ثبت نشده؛ با هر خواندن سهمیه (داشبورد یا ربات) ثبت می‌شود.</div>'}
     ${fb.length ? `<div class="small mt">برآورد سقف ۵ ساعته: <b>${tok(median(fb.map(f => f.tok)))}</b> توکن ≈ <b>${usd(median(fb.map(f => f.cost)))}</b>${per ? ` · سقف هفتگی حدود <b>${fa(per, 1)}</b> بار این مقدار است` : ''}</div>` : ''}</div>`;
 }
 
@@ -675,6 +1015,117 @@ function dailyCard(days){   // one chart, a switch between cost and tokens
   return `<div class="card mt" id="daily"><h3 class="split">مصرف روزانه <span class="seg">${b('cost', cost, 'هزینه')}${b('tokens', !cost, 'توکن')}</span></h3>
     ${barChart(days.map(d => ({v: cost ? d.cost : d.tokens, label: df.format(isoDate(d.day)), tip: `${df.format(isoDate(d.day))}\n${usd(d.cost)}\n${tok(d.tokens)} توکن`})), cost ? axUsd : axTok, Infinity)}</div>`;
 }
+// modern single-tool quota deck for telemetry, bento, and obsidian (classic keeps limitCards + planCard)
+function singleToolDeck(l, all, advice, lone){
+  const col = srcColor(st.src), b = l.block || {};
+  const local = b.active ? `<div class="small muted">برآورد محلی: ${tok(b.total)} توکن · ${usd(b.cost)} · ${tok(b.burnPerMin)} در دقیقه</div>` : '';
+  const stale = l.stale ? `<div class="small" style="color:var(--warn-ink)" data-tip="${esc(l.stale)}">⚠ عدد ${ago(l.at)} است${l.retryAt ? ' · تلاش دوباره ساعت ' + tf.format(new Date(l.retryAt)) : ''}</div>` : '';
+  const wins = (l.windows || []).filter(w => w.pct != null);
+  const plan = planCard(l);
+  const others = SRCS.length > 1 ? otherTools(all) : '';
+
+  if (st.style === 'classic' || l.error || !wins.length) {
+    return `<div class="grid ${lone ? 'duo' : 'g2s'}">${limitCards(l)}${plan}${lone ? advice : ''}</div>${others}${lone ? '' : `<div class="mt">${advice}</div>`}`;
+  }
+
+  const meta = w => {
+    const {over, pct, sev} = winState(w);
+    const used = pctNum(pct, 1), freePct = pctNum(100 - used, 1);
+    const left = w.resetsAt ? new Date(w.resetsAt) - Date.now() : 0;
+    const at = !over && w.resetsAt ? Math.min(100, Math.max(0, 100 - left / span(w) * 100)) : null;
+    const pace = over ? 'ریست شد' : pct >= 100 ? 'سهمیه پر شده' : at == null ? 'ثبت‌شده' : pct > at ? 'مصرف تند' : at - pct <= 5 ? 'مصرف متعادل' : 'مصرف آرام';
+    const pc = over ? 'var(--good)' : sev === 'crit' ? 'var(--crit)' : sev === 'warn' ? 'var(--warn-ink)' : pace === 'مصرف تند' ? 'var(--warn-ink)' : pace === 'مصرف آرام' ? 'var(--good)' : col;
+    const stroke = sev === 'crit' ? 'var(--crit)' : sev === 'warn' ? 'var(--warn)' : col;
+    const tip = `نوار: سهمیه مصرف‌شده (${pctStr(used)})${at != null ? `\nخط: زمان سپری‌شده (${pctStr(at, 0)})\nنوار جلوتر از خط = خطر تمام شدن پیش از ریست` : ''}`;
+    const reset = over ? `ریست شد ${resetWhen(w.resetsAt)}` : w.resetsAt ? resetWhen(w.resetsAt) : 'هنوز معلوم نیست';
+    const rem = !over && w.resetsAt && left > 0 ? dur(left) + ' دیگر' : over ? 'منتظر عدد تازه' : '';
+    return {w, over, pct: used, freePct, sev, at, pace, pc, stroke, tip, reset, rem};
+  };
+  const items = wins.map(meta);
+
+  if (st.style === 'telemetry') {
+    const r = 49, arcLen = Math.PI * r;
+    const cards = items.map(m => {
+      const dash = (m.pct / 100) * arcLen;
+      return `<div class="card arc-card static" style="--tc:${m.stroke}">
+        <div class="arc-top"><div class="tool-id"><span class="tdot" style="background:${m.stroke}"></span><span>${limitName(m.w)}</span></div><span class="pace-pill" style="--pc:${m.pc}">${m.pace}</span></div>
+        <div class="arc-body">
+          <div class="arc-svg-wrap">
+            <svg width="118" height="68" viewBox="0 0 118 68" aria-hidden="true">
+              <path d="M 10 58 A 49 49 0 0 1 108 58" fill="none" stroke="var(--surface-2)" stroke-width="7.5" stroke-linecap="round"/>
+              ${dash > .5 ? `<path d="M 10 58 A 49 49 0 0 1 108 58" fill="none" stroke="${m.stroke}" stroke-width="7.5" stroke-linecap="round" stroke-dasharray="${dash.toFixed(1)} ${arcLen.toFixed(1)}"/>` : ''}
+            </svg>
+            <div class="arc-pct">${pctStr(m.pct)}</div>
+            <div class="arc-cap">مصرف‌شده</div>
+          </div>
+          <div class="arc-bars">
+            <div class="meter-row">
+              <div class="meter-meta"><span>${m.at != null ? `${pctStr(m.at, 0)} زمان گذشته` : 'وضعیت سهمیه'}</span><b>${pctStr(m.freePct)} آزاد</b></div>
+              <div class="meter" style="margin:0;height:8px" data-tip="${esc(m.tip)}"><i class="${m.sev}" style="width:${Math.min(100, m.pct)}%;${m.sev ? '' : `background:${col}`}"></i>${m.at != null ? `<b style="--at:${m.at.toFixed(1)}%"></b>` : ''}</div>
+            </div>
+            ${m.rem ? `<div class="small muted">${m.rem}</div>` : ''}
+            ${stale}${m.w.group === 'session' ? local : ''}
+          </div>
+        </div>
+        <div class="reset-line"><span>ریست</span><span class="num">${m.reset}</span></div>
+      </div>`;
+    }).join('');
+    return `<div class="arc-grid">${cards}${plan}${lone ? advice : ''}</div>${others}${lone ? '' : `<div class="mt">${advice}</div>`}`;
+  }
+
+  if (st.style === 'bento') {
+    const heroIdx = items.reduce((best, m, i) => m.pct > items[best].pct ? i : best, 0);
+    const h = items[heroIdx], rest = items.filter((_, i) => i !== heroIdx);
+    const heroCard = `<div class="card bento-winner static" style="--vc:${h.pc}">
+      <div>
+        <div class="arc-top"><span class="winner-tag"><span class="tdot" style="background:${h.pc}"></span>${h.pace}</span><span class="small muted">${limitName(h.w)}</span></div>
+        <div style="margin-top:14px"><span class="winner-big">${pctStr(h.pct)}</span><span class="winner-unit">مصرف‌شده</span></div>
+        <div class="meter mt" style="height:9px" data-tip="${esc(h.tip)}"><i class="${h.sev}" style="width:${Math.min(100, h.pct)}%;${h.sev ? '' : `background:${col}`}"></i>${h.at != null ? `<b style="--at:${h.at.toFixed(1)}%"></b>` : ''}</div>
+        <div class="small muted" style="margin-top:6px">${h.at != null ? `${pctStr(h.at, 0)} زمان سپری‌شده · ${pctStr(h.freePct)} سهمیه آزاد` : `${pctStr(h.freePct)} سهمیه آزاد`}</div>
+        ${stale}${h.w.group === 'session' ? local : ''}
+      </div>
+      <div class="winner-foot"><span>ریست: ${h.reset}</span><span class="num">${h.rem}</span></div>
+    </div>`;
+    const useAdviceInRight = !rest.length && !plan;
+    const usePlanInRight = !rest.length && !!plan;
+    const sideCard = useAdviceInRight ? advice : usePlanInRight ? plan : `<div class="card bento-stack">${rest.map(m => `
+      <div class="bento-row static" style="--tc:${m.stroke}">
+        <div><div class="bento-tname"><span class="tdot" style="background:${m.stroke}"></span><span>${limitName(m.w)}</span></div><div class="small muted">${m.pace} · ${m.reset}</div></div>
+        <div class="bento-bars"><div class="meter" style="margin:0;height:7px" data-tip="${esc(m.tip)}"><i class="${m.sev}" style="width:${Math.min(100, m.pct)}%;${m.sev ? '' : `background:${col}`}"></i>${m.at != null ? `<b style="--at:${m.at.toFixed(1)}%"></b>` : ''}</div>${m.w.group === 'session' ? local : ''}</div>
+        <div class="bento-free"><strong>${pctStr(m.pct)}</strong><span>${m.at != null ? `${pctStr(m.at, 0)} زمان` : 'مصرف'}</span></div>
+      </div>`).join('')}</div>`;
+    const tailPlan = !usePlanInRight && plan;
+    const tailRow = tailPlan ? `<div class="grid g2 mt">${plan}${advice}</div>` : useAdviceInRight ? '' : `<div class="mt">${advice}</div>`;
+    return `<div class="bento-hero">${heroCard}${sideCard}</div>${others}${tailRow}`;
+  }
+
+  // obsidian: circular ring gauges per window
+  const r = 39, circ = 2 * Math.PI * r;
+  const cards = items.map(m => {
+    const dash = (m.pct / 100) * circ;
+    return `<div class="card ring-card static" style="--tc:${m.stroke}">
+      <div class="arc-top"><div class="tool-id"><span class="tdot" style="background:${m.stroke}"></span><span>${limitName(m.w)}</span></div><span class="pace-pill" style="--pc:${m.pc}">${m.pace}</span></div>
+      <div class="ring-flex">
+        <div class="ring-box">
+          <svg viewBox="0 0 94 94" aria-hidden="true">
+            <circle cx="47" cy="47" r="${r}" fill="none" stroke="var(--surface-2)" stroke-width="6.5"/>
+            ${dash > .5 ? `<circle cx="47" cy="47" r="${r}" fill="none" stroke="${m.stroke}" stroke-width="6.5" stroke-linecap="round" stroke-dasharray="${dash.toFixed(1)} ${circ.toFixed(1)}"/>` : ''}
+          </svg>
+          <div class="ring-val"><strong>${pctStr(m.pct)}</strong><span>مصرف</span></div>
+        </div>
+        <div class="ring-info">
+          ${m.at != null ? `<div class="ring-srow"><span>زمان گذشته</span><b>${pctStr(m.at, 0)}</b></div>` : ''}
+          <div class="ring-srow"><span>سهمیه آزاد</span><b>${pctStr(m.freePct)}</b></div>
+          <div class="meter" style="margin:3px 0" data-tip="${esc(m.tip)}"><i class="${m.sev}" style="width:${Math.min(100, m.pct)}%;${m.sev ? '' : `background:${col}`}"></i>${m.at != null ? `<b style="--at:${m.at.toFixed(1)}%"></b>` : ''}</div>
+          <div class="small muted num">ریست: ${m.reset}${m.rem ? ` · ${m.rem}` : ''}</div>
+          ${stale}${m.w.group === 'session' ? local : ''}
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+  return `<div class="ring-grid">${cards}${plan}${lone ? advice : ''}</div>${others}${lone ? '' : `<div class="mt">${advice}</div>`}`;
+}
+
 V.overview = async () => {
   const [o, ...all] = await Promise.all([api('/api/overview?' + rq()), ...SRCS.map(k => api('/api/limits?src=' + k).catch(e => ({error: e.message})))]);
   const l = all[SRCS.indexOf(st.src)] || {}, claude = st.src === 'claude';
@@ -704,9 +1155,7 @@ V.overview = async () => {
   const advice = `<div class="card"><h3>پیشنهادها</h3><ul class="tips">${tips(l).map(([k, t]) => `<li><span class="dot" style="background:${tipColor[k]}"></span><span>${t}</span></li>`).join('')}</ul></div>`;
   const lone = !l.renewsAt && (l.windows || []).filter(w => w.pct != null).length < 2;   // a single card shares its row with the advice
   return `
-  ${st.src === 'all' ? toolCards(all) + freeCard(all) : `<div class="grid ${lone ? 'duo' : 'g2s'}">${limitCards(l)}${planCard(l)}${lone ? advice : ''}</div>
-  ${SRCS.length > 1 ? otherTools(all) : ''}
-  ${lone ? '' : `<div class="mt">${advice}</div>`}
+  ${st.src === 'all' ? allToolsDeck(all) : `${singleToolDeck(l, all, advice, lone)}
   ${historyCard(o, l)}`}
   <div class="grid g4 mt">
     ${stat(usd(r.cost), 'هزینه تخمینی (به قیمت API)', `${fa(r.calls)} فراخوانی مدل`)}
@@ -717,7 +1166,7 @@ V.overview = async () => {
   ${oneDay ? '' : dailyCard(V._daily = o.daily)}
   <div class="grid g2 mt">
     <div class="card"><h3>نقشه فعالیت (فراخوانی مدل در هر ساعت)</h3>${heatmap(o.heat)}</div>
-    ${o.bySource ? `<div class="card"><h3>سهم هر ابزار از هزینه</h3>${hbars(SRCS.map(k => ({n:SRC[k][0], v:o.bySource[k].cost, txt:usd(o.bySource[k].cost), tip:`${SRC[k][0]}\n${usd(o.bySource[k].cost)}\n${tok(o.bySource[k].total)} توکن\n${fa(o.bySource[k].calls)} فراخوانی`})))}</div>` : ''}
+    ${o.bySource ? `<div class="card"><h3>سهم هر ابزار از هزینه</h3>${hbars(SRCS.map(k => ({n:SRC[k][0], v:o.bySource[k].cost, c:srcColor(k), txt:usd(o.bySource[k].cost), tip:`${SRC[k][0]}\n${usd(o.bySource[k].cost)}\n${tok(o.bySource[k].total)} توکن\n${fa(o.bySource[k].calls)} فراخوانی`})))}</div>` : ''}
     ${o.tools.length ? `<div class="card"><h3>پرکاربردترین ابزارها</h3>${hbars(o.tools.slice(0, 10).map(([n,v]) => ({n, v})))}</div>` : ''}
   </div>
   <div class="grid g2 mt">
@@ -1050,10 +1499,11 @@ function bindRows(rows, fn){ document.querySelectorAll('tr.click').forEach(tr =>
 let SRCS = ['claude'];   // the tools found on this PC
 function setSrc(k){ st.src = k; st.project = st.q = ''; fitSrc(); paintSrc(); paintRange(); go(st.tab); }
 function paintSrc(){
+  document.documentElement.style.setProperty('--tool-active', srcColor(st.src));
   $('#srcDir').innerHTML = `داده‌های محلی <bdi dir="ltr">${SRC[st.src][1]}</bdi>`;
   document.querySelectorAll('.src').forEach(el => {
     el.style.display = SRCS.length > 1 ? '' : 'none';
-    el.innerHTML = ['all', ...SRCS].map(k => `<button data-src="${k}" class="${k === st.src ? 'on' : ''}" aria-pressed="${k === st.src}">${SRC[k][0]}</button>`).join('');
+    el.innerHTML = ['all', ...SRCS].map(k => `<button data-src="${k}" style="--tc:${srcColor(k)}" class="${k === st.src ? 'on' : ''}" aria-pressed="${k === st.src}"><span class="tdot" style="background:${srcColor(k)}"></span>${SRC[k][0]}</button>`).join('');
   });
   $('#nav').querySelectorAll('button[data-t]').forEach(b => b.style.display = st.src !== 'all' || ALL_TABS.includes(b.dataset.t) ? '' : 'none');
   $('#range').querySelector('[data-d=p]').style.display = st.src === 'claude' ? '' : 'none';
@@ -1064,7 +1514,7 @@ let drawn = 0;
 async function render(keepFocus){
   const n = ++drawn;   // a slower, older render must not overwrite a newer one
   $('#nav').querySelectorAll('button[data-t]').forEach(b => { const on = b.dataset.t === st.tab; b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false'); });
-  $('#title').textContent = TABS.find(t => t[0] === st.tab)[1] + (SRCS.length > 1 && st.src !== 'all' ? ' · ' + SRC[st.src][0] : '');
+  $('#title').innerHTML = (SRCS.length > 1 && st.src !== 'all' ? `<span class="title-dot" style="background:${srcColor(st.src)}"></span>` : '') + esc(TABS.find(t => t[0] === st.tab)[1] + (SRCS.length > 1 && st.src !== 'all' ? ' · ' + SRC[st.src][0] : ''));
   if (!keepFocus) $('#updated').textContent = '';
   $('#refLim').style.display = st.tab === 'overview' ? '' : 'none';
   if (st.tab !== 'overview' || st.src !== 'claude') $('#adv').textContent = '';
@@ -1150,7 +1600,9 @@ jcal.addEventListener('click', e => {
 });
 document.addEventListener('mousedown', e => { if (calInput && !jcal.contains(e.target) && !$('#custom').contains(e.target)) hideCal(); });
 const applyTheme = () => st.theme ? document.documentElement.dataset.theme = st.theme : delete document.documentElement.dataset.theme;
+const applyStyle = () => { document.documentElement.dataset.style = st.style; $('#stylePick').value = st.style; };
 $('#theme').onclick = () => { st.theme = ({undefined:'dark', dark:'light', light:undefined})[st.theme]; applyTheme(); save(); };
+$('#stylePick').onchange = e => { if (!STYLES.includes(e.target.value)) return; st.style = e.target.value; applyStyle(); save(); paintSrc(); render(true); };
 $('#refLim').onclick = async () => {
   const b = $('#refLim'); b.disabled = true; b.textContent = '…';
   const targets = st.src === 'all' ? SRCS : [st.src];
@@ -1175,7 +1627,7 @@ function autoRefresh(){
 }
 setInterval(autoRefresh, 60000);
 document.addEventListener('visibilitychange', autoRefresh);
-applyTheme(); paintRange(); paintSrc();
+applyTheme(); applyStyle(); paintRange(); paintSrc();
 if (LOCAL || TG_INIT) api('/api/sources').then(v => { SRCS = v; if (!(st.src === 'all' ? v.length > 1 : v.includes(st.src))) st.src = 'claude'; paintSrc(); }).catch(() => {}).then(() => render());
 else $('#view').innerHTML = '<div class="card empty">این صفحه فقط از ربات تلگرام AI Code Dash (دستور /dash) باز می‌شود.</div>';
 // this version, and a link when GitHub has a newer release

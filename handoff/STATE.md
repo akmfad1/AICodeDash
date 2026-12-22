@@ -2,23 +2,22 @@
 Updated: 2026-12-22 · by: Antigravity (Gemini)
 
 ## Active task
-No active feature or bugfix. Initialized `handoff/` (`--lang en`) on clean `master` at `240cdb6`.
+Releasing `v0.6.0` on `master` with the 4-mode selectable dashboard design (`classic`, `telemetry`, `bento`, `obsidian`).
 
 ## Done recently
-- `240cdb6`: Bumped `VERSION` in `server.py` to `0.5.0`.
-- `fe0e96d`: Added Jalali date picker, flexible custom date input, prefix pricing fallback, and hook setup helper.
-- `06519b0`: Completed Codex & Antigravity support, SQLite disk cache (`index.cache.db`), UI improvements, and unit tests.
-- Initialized `handoff/` structure and `AGENTS.md` pointer.
+- Added `#stylePick` 4-theme selector in `index.html` (`classic`, `telemetry`, `bento`, `obsidian`), persisted in `localStorage.cd.style`, working across light and dark modes (`#theme`) and Telegram Mini App.
+- Implemented themed multi-tool (`allToolsDeck`) and single-tool (`singleToolDeck`) quota decks: Arc Telemetry Gauges + pace pills (`telemetry`), Asymmetric Bento Hero + Comparison Stack + unified KPI & other-tools hairline strips (`bento`), Circular Ring Gauges + pill controls + frosted glass cards (`obsidian`), and exact classic layout (`classic`).
+- Fixed percentage gauge geometry (`118×68` arc, `94×94` ring, wider Bento metric column), unified rounding (`pctNum`/`pctStr`) so used + free always sum to `100%`, and enforced consistent RTL `٪\u200f` placement.
+- Verified across desktop (`1366×860`) and mobile (`375×812`) with 0 console errors and 0 horizontal overflow; unit tests pass (8/8).
 
 ## Next steps
-1. If ready to publish `0.5.0`, run `release.bat 0.5.0` (latest GitHub tag is `v0.4.2`).
+1. Monitor `v0.6.0` release after publish and gather any feedback on the 4 themes.
 
 ## Untested / needs the user
-- `v0.5.0` is committed on `master` (`VERSION = "0.5.0"`) but not yet tagged/published (`v0.4.2` is the latest tag).
-- Unit tests (`python -m unittest discover -s tests -v`: 8 tests) passed; exe build and live UI/bot were not exercised in this session.
+- Telegram Mini App over external tunnel on a live phone after `v0.6.0`.
 
 <!-- auto:begin (handoff.py sync) -->
 **Open issues:** none
-**Git:** master · 240cdb6 2026-12-21 Version 0.5.0 · 2 uncommitted
-**Last log entry:** 2026-12-22 09:14 · master@240cdb6 · Initialize handoff (Antigravity / Gemini)
+**Git:** master · bf4e722 2026-12-22 Add project handoff memory and AGENTS.md · 4 uncommitted
+**Last log entry:** 2026-12-22 10:36 · master@bf4e722 · Fix percentage gauges, rounding, and RTL percent sign (Antigravity / Gemini)
 <!-- auto:end -->
