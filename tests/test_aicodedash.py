@@ -218,6 +218,36 @@ class TestCacheAndConfig(unittest.TestCase):
             self.assertIn("# comment", cfg.read_text("utf-8"))
 
 
+class TestPromos(unittest.TestCase):
+    def test_add_edit_use_delete_and_reminders(self):
+        def until(**kw):
+            return (datetime.now(timezone.utc) + timedelta(**kw)).isoformat()
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(server, "LOCAL", Path(td) / "local.json"), \
+                mock.patch.object(bot, "send", return_value=1) as send:
+            new = {"src": "claude", "kind": "reset", "title": "free reset", "until": until(days=2)}
+            for bad in ({"title": " "}, {"src": "x"}, {"kind": "x"}, {"until": until(hours=-1)}, {"until": "x"}, {"id": "missing"}):
+                self.assertIn("error", server.set_promo({**new, **bad}))
+            self.assertIn("error", server.set_promo({"delete": True}))
+            self.assertEqual(server.set_promo({**new, "title": "later", "until": until(days=9)}), {"ok": True})
+            self.assertEqual(server.set_promo(new), {"ok": True})
+            p, later = server.live_promos()   # nearest deadline first
+            self.assertEqual((p["title"], later["title"]), ("free reset", "later"))
+
+            bot.promo_alerts()
+            bot.promo_alerts()
+            self.assertEqual(send.call_count, 1)   # 3-day reminder, once
+            server.set_promo({**new, "id": p["id"], "until": until(hours=5)})
+            bot.promo_alerts()
+            self.assertEqual(send.call_count, 2)   # new deadline, under 24 hours
+            server.set_promo({**new, "id": p["id"], "until": until(hours=6)})
+            server.set_promo({"id": p["id"], "used": True})
+            bot.promo_alerts()
+            self.assertEqual(send.call_count, 2)   # used: nothing to remind of
+
+            server.set_promo({"id": p["id"], "delete": True})
+            self.assertEqual([x["title"] for x in server.live_promos()], ["later"])
+
+
 class TestBotHelpers(unittest.TestCase):
     def test_mini_app_hmac(self):
         tok, uid = "123456:TESTTOKEN", 99999

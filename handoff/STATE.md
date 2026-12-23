@@ -1,24 +1,25 @@
 # State
-Updated: 2026-12-22 · by: Antigravity (Gemini)
+Updated: 2026-12-23 · by: Claude (Opus 5.6)
 
 ## Active task
-Committed and pushed quota-reset separation, Antigravity secondary (`3p` Claude/GPT) quota split, and integer-rounded percentages in `index.html`.
+"Offers" (فرصت‌ها): the user writes down limit resets, extra usage, discounts and credits with a deadline. Released as 0.7.0, together with the reset/quota separation of 26d0c11.
 
 ## Done recently
-- Fixed `freest()` in `index.html` to evaluate only primary quota windows (`splitWins()`), so Antigravity's unused `3p` (`Claude and GPT models`) bucket no longer overrides `Gemini Models` or produces `ریست بعدی: نامشخص` / false `100% آزاد`.
-- Separated 5-hour and weekly reset times (`resetEntries()` / `resetBlockHtml()`) across all 4 dashboard styles (`telemetry`, `bento`, `obsidian`, `classic`) and in `freeCard` / `otherTools`, with idle 0% windows labeled `شروع نشده` instead of `نامشخص`.
-- Moved secondary model buckets (Antigravity `3p-5h` / `3p-weekly` and Claude model-specific weekly buckets) into dedicated visually subordinate sections: compact `.sub-quota` strip inside all-tools cards/rows and `.sub-deck` panel below primary cards in single-tool views.
-- Rounded all displayed percentages in `index.html` to whole integers (`pctNum`/`pctStr` default `d=0`, plus `shareCard`, `cacheCard`, overview/session cache and model shares) while preserving `used + free === 100%`.
-- Verified live on `http://127.0.0.1:4848/` (synced to local installed `AICodeDash`) and verified 8/8 unit tests pass.
+- `server.py`: `live_promos()` / `set_promo()`, GET+POST `/api/promos`, stored as `promos` in `local.json` (expired ones dropped on the next save).
+- `index.html`: "+ فرصت" button and `#promoDlg` form (this PC only), `promoStrip()` above the overview in every style, `resetAdvice()` (use now / wait / hold, from the weekly window). `post()` now serves all page POSTs.
+- `bot.py`: `promo_alerts()` reminds 3 days and 24 hours before the deadline, once each (`promoTold` in `local.json`), only while bot reports are on.
+- The holiday 2026 offer (free reset, up to 2x usage) is recorded in the installed app.
 
 ## Next steps
-1. Build/release next version (`build.bat` / `release.bat`) when the user is ready.
+1. None planned; possible later: read offers automatically (D-002).
 
 ## Untested / needs the user
-- Telegram Mini App over external tunnel on a live phone after `v0.6.0` / next release.
+- How the Telegram reminder reads on the phone (one was really sent on 2026-12-23).
+- During a "2x usage" period the Analysis tab's estimate of tokens per limit reads higher, since usage counts half.
+- Telegram Mini App over external tunnel on a live phone after `v0.7.0`.
 
 <!-- auto:begin (handoff.py sync) -->
 **Open issues:** none
-**Git:** master · 0a690ce 2026-12-22 Version 0.6.0 · 3 uncommitted
-**Last log entry:** 2026-12-22 11:32 · master@0a690ce · Round displayed percentages to integers (Antigravity / Gemini)
+**Git:** master · 26d0c11 2026-12-22 Separate 5h/weekly resets, split Antigravity 3p quota, and round perc… · 8 uncommitted
+**Last log entry:** 2026-12-23 08:34 · master@26d0c11 · Offers with a deadline: strip, form, reset advice, Telegram reminders
 <!-- auto:end -->

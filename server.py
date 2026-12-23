@@ -1213,6 +1213,38 @@ def renewal_info(src="claude"):
     return {"periodStart": period_start(anchor, now).isoformat(), "renewsAt": next_renewal(anchor, now).isoformat()}
 
 
+PROMO_KINDS = ("reset", "boost", "discount", "credit")   # a limit reset to use, extra usage, a price cut, gift credit
+
+
+def live_promos():
+    """The offers the user wrote down ("promos" in local.json) that have not expired, the nearest deadline first."""
+    now = datetime.now().astimezone()
+    return sorted((p for p in read_local().get("promos", []) if (parse_ts(p.get("until")) or now) > now),
+                  key=lambda p: parse_ts(p["until"]))
+
+
+def set_promo(d):
+    """Add an offer, or with "id": change it, mark it used ("used") or remove it ("delete"). Expired ones are dropped."""
+    promos, pid = live_promos(), d.get("id")
+    old = next((p for p in promos if p["id"] == pid), None)
+    if not old and (pid or d.get("delete") or "used" in d):
+        return {"error": "این مورد پیدا نشد؛ شاید مهلتش گذشته باشد"}
+    if d.get("delete"):
+        new = None
+    elif "used" in d:
+        new = {**old, "used": bool(d["used"])}
+    else:
+        title, until = str(d.get("title") or "").strip()[:80], parse_ts(d.get("until"))
+        if not title or d.get("src") not in SOURCES or d.get("kind") not in PROMO_KINDS:
+            return {"error": "عنوان، ابزار یا نوع نامعتبر است"}
+        if not until or not timedelta(0) < until - datetime.now().astimezone() < timedelta(days=400):
+            return {"error": "مهلت باید در آینده باشد (حداکثر ۴۰۰ روز)"}
+        new = {"id": pid or str(time.time_ns()), "src": d["src"], "kind": d["kind"], "title": title,
+               "note": str(d.get("note") or "").strip()[:300], "until": until.isoformat(), "used": bool(old and old.get("used"))}
+    save_local(promos=[p for p in promos if p is not old] + ([new] if new else []))
+    return {"ok": True}
+
+
 def limits(force=False):
     v = dict(plan_limits(force))
     v["windows"] = [{**w, "minutes": 300 if w["group"] == "session" else 10080} for w in v.get("windows", [])]
@@ -1497,6 +1529,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/projects": lambda: projects(window(q), ix),
             "/api/limits": lambda: limits(q.get("refresh") == "1") if src == "claude" else cli_limits(src, q.get("refresh") == "1"),
             "/api/analysis": lambda: analysis(src),
+            "/api/promos": live_promos,
             "/api/version": version,
             "/api/sessions": lambda: sessions(q.get("q"), q.get("project"), int(q.get("limit") or 200),
                                               q.get("sort"), q.get("dir"), ix),
@@ -1546,7 +1579,7 @@ class Handler(BaseHTTPRequestHandler):
         """Claude Code hooks (curl from settings.json); refused for browser pages, which send Origin."""
         if not self.local_host():   # nothing is started or changed through the tunnel
             return self.send(403, {"error": "forbidden"})
-        page = {"/api/run": run_tool, "/api/settings": set_setting}.get(urlparse(self.path).path)
+        page = {"/api/run": run_tool, "/api/settings": set_setting, "/api/promos": set_promo}.get(urlparse(self.path).path)
         if page:
             return self.page_post(page)
         if urlparse(self.path).path == "/api/renewal":

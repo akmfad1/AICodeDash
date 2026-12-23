@@ -1287,6 +1287,22 @@ def alerts():
         dash.save_local(alerted=kept)
 
 
+def promo_alerts():
+    """Remind of an unused offer 3 days and 24 hours before its deadline, once each (kept in local.json like alerts())."""
+    old, told = dash.read_local().get("promoTold", {}), {}
+    for p in dash.live_promos():
+        left = dash.parse_ts(p["until"]) - datetime.now().astimezone()
+        step = 0 if p.get("used") else 2 if left <= timedelta(days=1) else 1 if left <= timedelta(days=3) else 0
+        key = f"{p['id']}@{p['until']}"   # a changed deadline is reminded of again
+        done = old.get(key, 0)
+        if step > done and send(f"{banner(p['src'])}\n⏳ {p['title']} · مهلت تا {when(p['until'])}"):
+            done = step
+        if done:
+            told[key] = done
+    if told != old:
+        dash.save_local(promoTold=told)
+
+
 def ticker():
     last, n = {}, 0
     while True:
@@ -1305,6 +1321,7 @@ def ticker():
                 finished(last)
                 if n % 12 == 0:
                     dash.INDEX.refresh()
+                    promo_alerts()
                     alerts()
             n += 1
         except Exception as e:  # keep the bot alive

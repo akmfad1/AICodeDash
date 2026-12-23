@@ -6,3 +6,8 @@ Format: `### D-NNN · date · title`, then decision / why / rejected.
 - why: Lets users adopt modern per-tool color grammar and telemetry/bento/obsidian layouts while preserving the original classic layout one click away, in both dark/light modes and Telegram Mini App.
 - rejected: Replacing the classic UI with a single locked theme; introducing Tailwind/React build tooling.
 - tags: ui, design, themes
+
+### D-002 · 2026-12-23 · Offers are entered by hand, not read from Claude
+- Why: it is not known whether claude.ai exposes resets/promotions; the Chrome extension reads only the renewal date.
+- Rejected for now: automatic reading through the extension (check while an offer is active).
+- tags: promos

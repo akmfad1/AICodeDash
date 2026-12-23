@@ -252,6 +252,17 @@ pre{white-space:pre-wrap;word-break:break-word;background:var(--surface-2);paddi
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-inline-end:6px}
 #tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--page);padding:6px 10px;border-radius:8px;font-size:12px;z-index:9;display:none;max-width:280px;white-space:pre-line}
 .empty{color:var(--ink-3);padding:20px;text-align:center}
+.promo{display:grid;grid-column:1/-1;grid-template-columns:subgrid;align-items:center;padding:8px 0;border-bottom:1px solid var(--border)}
+.promos{display:grid;grid-template-columns:1fr auto auto;column-gap:16px;padding-block:4px;margin-bottom:14px} .promo:last-child{border:0}
+.promo .left{font-weight:700;white-space:nowrap} .promo.warn .left{color:var(--warn-ink)} .promo.crit .left{color:var(--crit)}
+.promo.used>:not(.acts){opacity:.55} .promo .acts{display:flex;gap:6px;justify-content:end} .promo .acts button{padding:2px 10px;font-size:12px}
+#promoDlg{background:var(--surface);color:var(--ink);border:1px solid var(--border);border-radius:var(--card-r);padding:20px;width:min(460px,calc(100vw - 32px))}
+#promoDlg::backdrop{background:rgb(0 0 0 / .45)}
+#promoDlg h3{margin:0 0 14px;font-size:16px}
+#promoDlg form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 14px;align-items:center}
+#promoDlg input,#promoDlg select{width:100%;min-width:0;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:6px 10px}
+#promoDlg .pair{display:flex;gap:8px;align-items:center;white-space:nowrap} #promoDlg input[type=number]{width:76px} #promoDlg #ptz{flex:0 0 116px}
+#promoDlg ::-webkit-calendar-picker-indicator{filter:invert(.55)} #promoDlg .full{grid-column:1/-1}
 .back{background:none;border:1px solid var(--border);border-radius:8px;padding:4px 12px;cursor:pointer;transition:border-color .15s,background .15s}
 .back:hover{border-color:var(--border-2);background:var(--surface-2)}
 .remote #runCard,.remote button.run{display:none}   /* mini app: view only */
@@ -393,6 +404,7 @@ pre{white-space:pre-wrap;word-break:break-word;background:var(--surface-2);paddi
   :root[data-style="bento"] .g4 .card:nth-child(1),:root[data-style="bento"] .g4 .card:nth-child(2){border-bottom:1px solid var(--border)}
 }
 @media (max-width:760px){
+  .promos{grid-template-columns:1fr auto} .promo{row-gap:6px} .promo .acts{grid-column:1/-1}
   .wide{display:none}
   td:has(>.tag){white-space:nowrap}   /* the table scrolls sideways; wrapped tags would make every row tall */
   .app,:root:not([data-style="classic"]) .app{grid-template-columns:1fr}
@@ -436,6 +448,7 @@ pre{white-space:pre-wrap;word-break:break-word;background:var(--surface-2);paddi
       <h2 id="title"></h2>
       <span class="muted small" id="updated"></span>
       <button class="back" id="refLim" title="تازه‌سازی لیمیت‌ها" aria-label="تازه‌سازی لیمیت‌ها" style="display:none">↻</button>
+      <button class="back" id="promoAdd" title="ثبت ریست، تخفیف یا اعتباری که مهلت دارد" style="display:none">+ فرصت</button>
       <span id="adv"></span>
       <div class="seg" id="range"></div>
       <span class="custom" id="custom">از <input type="text" id="jfrom" dir="ltr" autocomplete="off" placeholder="۱۴۰۵/۰۹/۰۱" title="تاریخ شمسی (مثلاً 1405/09/01) یا انتخاب از تقویم"> تا <input type="text" id="jto" dir="ltr" autocomplete="off" placeholder="۱۴۰۵/۰۹/۳۰" title="تاریخ شمسی (مثلاً 1405/09/30) یا انتخاب از تقویم"> <button class="back" id="japply">اعمال</button></span>
@@ -452,6 +465,7 @@ pre{white-space:pre-wrap;word-break:break-word;background:var(--surface-2);paddi
   </main>
 </div>
 <div id="tip"></div>
+<dialog id="promoDlg" aria-labelledby="promoHead"></dialog>
 <div id="jcal" role="dialog" aria-label="تقویم شمسی"></div>
 <script>
 const TABS = [
@@ -575,6 +589,13 @@ if (!LOCAL) {
   document.head.append(s);
 }
 const api = async (p) => { const r = await fetch(p, {headers: TG_INIT ? {'X-Telegram-Init': TG_INIT} : {}}); if (!r.ok) throw new Error((await r.json()).error || r.status); return r.json(); };
+
+const post = async (p, body) => {   // changes something on this PC; the server accepts it from this page only
+  const r = await fetch(p, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-AICodeDash': '1'}, body: JSON.stringify(body)});
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.error || r.status);
+  return d;
+};
 
 // ---------- pieces
 const stat = (v, l, s='') => `<div class="card stat"><div class="l">${l}</div><div class="v">${v}</div>${s?`<div class="s">${s}</div>`:''}</div>`;
@@ -1222,8 +1243,61 @@ function singleToolDeck(l, all, advice, lone){
   return `<div class="ring-grid">${cards}${plan}${lone ? advice : ''}</div>${subDeck}${others}${lone ? '' : `<div class="mt">${advice}</div>`}`;
 }
 
+// offers with a deadline that the user wrote down (limit reset, extra usage, discount, credit)
+const PROMO = {reset:'ریست محدودیت', boost:'مصرف بیشتر', discount:'تخفیف', credit:'اعتبار هدیه'};
+const DAY = 864e5;
+// is now a good time to use a limit reset? Judged by the tool's weekly window; its usual reset time is not moved by it
+function resetAdvice(p, l){
+  const w = splitWins(p.src, l).primary.find(w => w.minutes === 10080), left = Date.parse(p.until) - Date.now();
+  if (!w || winState(w).over) return '';
+  const own = w.resetsAt ? Date.parse(w.resetsAt) - Date.now() : Infinity, used = `مصرف هفتگی ${pctStr(w.pct)}`;
+  if (own < DAY && own < left) return `صبر کنید: ریست عادی هفتگی ${dur(own)} دیگر است`;
+  if (w.pct >= 80) return `الان وقت خوبی است: ${used}`;
+  if (left < DAY) return `مهلت رو به پایان است: استفاده کنید وگرنه می‌سوزد (${used})`;
+  return `فعلاً نگه دارید: ${used}`;
+}
+function promoStrip(promos, all){
+  promos = V._promos = promos.filter(p => st.src === 'all' || p.src === st.src);
+  return promos.length ? `<div class="card promos">${promos.map(p => {
+    const left = Date.parse(p.until) - Date.now(), tip = p.kind === 'reset' && !p.used ? resetAdvice(p, all[SRCS.indexOf(p.src)] || {}) : '';
+    return `<div class="promo ${p.used ? 'used' : left < DAY ? 'crit' : left < 3 * DAY ? 'warn' : ''}">
+      <div><span class="tag">${PROMO[p.kind]}</span>${st.src === 'all' ? srcTag(p.src) : ''} <b>${esc(p.title)}</b>
+        <div class="small">${[tip, esc(p.note)].filter(Boolean).join(' · ')}</div></div>
+      <div><div class="left">${p.used ? 'استفاده شد' : dur(left) + ' مانده'}</div><div class="small muted">تا ${resetWhen(p.until)}</div></div>
+      ${LOCAL ? `<div class="acts" data-id="${esc(p.id)}">${p.kind === 'boost' ? '' : `<button class="back" data-do="used">${p.used ? 'برگردان' : 'استفاده کردم'}</button>`}
+        <button class="back" data-do="edit">ویرایش</button><button class="back" data-do="delete">حذف</button></div>` : ''}</div>`; }).join('')}</div>` : '';
+}
+function promoForm(p = {}){
+  const dlg = $('#promoDlg'), opts = (o, cur) => Object.entries(o).map(([k, n]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${n}</option>`).join('');
+  dlg.innerHTML = `<h3 id="promoHead">${p.id ? 'ویرایش فرصت' : 'فرصت تازه'}</h3><form>
+    <label for="pkind">نوع</label><select id="pkind">${opts(PROMO, p.kind)}</select>
+    <label for="psrc">ابزار</label><select id="psrc">${opts(Object.fromEntries(SRCS.map(k => [k, SRC[k][0]])), p.src || st.src)}</select>
+    <label for="ptitle">عنوان</label><input id="ptitle" required maxlength="80" value="${esc(p.title)}" placeholder="مثلاً یک ریست رایگان">
+    <label for="pnote">توضیح</label><input id="pnote" maxlength="300" value="${esc(p.note)}" placeholder="اختیاری">
+    <label for="pdays">مانده</label><div class="pair"><input type="number" id="pdays" min="0" max="399" aria-label="روز"> روز و <input type="number" id="phours" min="0" max="23" aria-label="ساعت"> ساعت</div>
+    <label for="puntil">یا تا</label><div class="pair"><input type="datetime-local" id="puntil" required dir="ltr">
+      <select id="ptz" aria-label="ساعت به وقت"><option value="">وقت محلی</option><option value="Z">UTC / GMT</option></select></div>
+    <div class="full small muted" id="pinfo" role="status"></div>
+    <div class="full pair"><button class="back">ذخیره</button><button class="back" type="button" id="pcancel">انصراف</button></div></form>`;
+  const until = $('#puntil'), info = $('#pinfo'), date = () => new Date(until.value + $('#ptz').value);
+  const fill = d => { until.value = new Date(d - ($('#ptz').value ? 0 : d.getTimezoneOffset() * 6e4)).toISOString().slice(0, 16); };
+  const show = () => { const left = date() - Date.now(); info.textContent = isNaN(left) ? '' : left > 0 ? `پایان مهلت: ${when(date())} · ${dur(left)} مانده` : 'این زمان گذشته است'; };
+  if (p.until) fill(new Date(p.until));
+  until.oninput = $('#ptz').onchange = () => { $('#pdays').value = $('#phours').value = ''; show(); };
+  $('#pdays').oninput = $('#phours').oninput = () => { fill(new Date(Date.now() + $('#pdays').value * DAY + $('#phours').value * 36e5)); show(); };
+  $('#pcancel').onclick = () => dlg.close();
+  dlg.querySelector('form').onsubmit = async e => {
+    e.preventDefault();
+    try {
+      await post('/api/promos', {id: p.id, kind: $('#pkind').value, src: $('#psrc').value, title: $('#ptitle').value, note: $('#pnote').value, until: date().toISOString()});
+      dlg.close(); render(true);
+    } catch (err) { info.textContent = 'خطا: ' + err.message; }
+  };
+  show(); dlg.showModal();
+}
+
 V.overview = async () => {
-  const [o, ...all] = await Promise.all([api('/api/overview?' + rq()), ...SRCS.map(k => api('/api/limits?src=' + k).catch(e => ({error: e.message})))]);
+  const [o, promos, ...all] = await Promise.all([api('/api/overview?' + rq()), api('/api/promos'), ...SRCS.map(k => api('/api/limits?src=' + k).catch(e => ({error: e.message})))]);
   const l = all[SRCS.indexOf(st.src)] || {}, claude = st.src === 'claude';
   clearTimeout(V._busy);
   const busy = SRCS.filter((k, i) => all[i].busy);   // CLIs being asked for their limits: redraw once all have answered
@@ -1250,7 +1324,7 @@ V.overview = async () => {
   }
   const advice = `<div class="card"><h3>پیشنهادها</h3><ul class="tips">${tips(l).map(([k, t]) => `<li><span class="dot" style="background:${tipColor[k]}"></span><span>${t}</span></li>`).join('')}</ul></div>`;
   const lone = !l.renewsAt && splitWins(st.src, l).primary.length < 2;   // a single card shares its row with the advice
-  return `
+  return `${promoStrip(promos, all)}
   ${st.src === 'all' ? allToolsDeck(all) : `${singleToolDeck(l, all, advice, lone)}
   ${historyCard(o, l)}`}
   <div class="grid g4 mt">
@@ -1286,10 +1360,19 @@ V.overview = async () => {
       <dt>میانگین هزینه هر پیام</dt><dd>${usd(o.turns ? r.cost / o.turns : 0)}</dd></dl></div>
   </div>`;
 };
-V.overview.after = () => document.querySelectorAll('#daily button').forEach(b => b.onclick = () => {
-  st.daily = b.dataset.m; save();
-  $('#daily').outerHTML = dailyCard(V._daily); V.overview.after(); $('#daily .on').focus();
-});
+V.overview.after = () => {
+  document.querySelectorAll('#daily button').forEach(b => b.onclick = () => {
+    st.daily = b.dataset.m; save();
+    $('#daily').outerHTML = dailyCard(V._daily); V.overview.after(); $('#daily .on').focus();
+  });
+  document.querySelectorAll('.promo .acts button').forEach(b => b.onclick = async () => {
+    const p = V._promos.find(x => x.id === b.parentElement.dataset.id), act = b.dataset.do;
+    if (act === 'edit') return promoForm(p);
+    if (act === 'delete' && !confirm(`«${p.title}» حذف شود؟`)) return;
+    try { await post('/api/promos', {id: p.id, [act]: act === 'delete' || !p.used}); } catch (e) { alert('خطا: ' + e.message); }
+    render(true);
+  });
+};
 V.projects = async () => {
   const rows = await api('/api/projects?' + rq());
   const {k, dir} = st.psort, text = k === 'name' || k === 'last';   // every project arrives, so sorting here is enough
@@ -1450,10 +1533,8 @@ V.skills.after = () => {
     if (!dir.value) return msg.textContent = 'پوشه‌ای انتخاب نشده';
     msg.textContent = 'در حال باز کردن…';
     try {
-      const r = await fetch('/api/run', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-AICodeDash': '1'},
-        body: JSON.stringify({src: st.src, cwd: dir.value, prompt: cmd.value})});
-      const d = await r.json();
-      msg.textContent = r.ok ? `پنجره ${SRC[st.src][0]} در ${dir.value} باز شد` : 'خطا: ' + (d.error || r.status);
+      await post('/api/run', {src: st.src, cwd: dir.value, prompt: cmd.value});
+      msg.textContent = `پنجره ${SRC[st.src][0]} در ${dir.value} باز شد`;
     } catch (e) { msg.textContent = 'خطا: ' + e.message; }
   };
   $('#rgo').onclick = go;
@@ -1550,9 +1631,7 @@ V.config.after = () => {
   document.querySelectorAll('select.set').forEach(el => el.onchange = async () => {
     const bool = {true: true, false: false};
     try {
-      const r = await fetch('/api/settings', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-AICodeDash': '1'},
-        body: JSON.stringify({src: st.src, key: el.dataset.key, plugin: el.dataset.plugin, value: el.value in bool ? bool[el.value] : el.value || null})});
-      if (!r.ok) throw new Error((await r.json()).error || r.status);
+      await post('/api/settings', {src: st.src, key: el.dataset.key, plugin: el.dataset.plugin, value: el.value in bool ? bool[el.value] : el.value || null});
       el.blur(); await render(true);
       $('#setMsg').textContent = 'ذخیره شد؛ از نشست تازه به کار می‌رود.';
     } catch (e) { $('#setMsg').textContent = 'خطا: ' + e.message; }
@@ -1613,6 +1692,7 @@ async function render(keepFocus){
   $('#title').innerHTML = (SRCS.length > 1 && st.src !== 'all' ? `<span class="title-dot" style="background:${srcColor(st.src)}"></span>` : '') + esc(TABS.find(t => t[0] === st.tab)[1] + (SRCS.length > 1 && st.src !== 'all' ? ' · ' + SRC[st.src][0] : ''));
   if (!keepFocus) $('#updated').textContent = '';
   $('#refLim').style.display = st.tab === 'overview' ? '' : 'none';
+  $('#promoAdd').style.display = LOCAL && st.tab === 'overview' ? '' : 'none';
   if (st.tab !== 'overview' || st.src !== 'claude') $('#adv').textContent = '';
   const ranged = ['overview','projects','skills'].includes(st.tab);
   $('#range').classList.toggle('off', !ranged);
@@ -1706,6 +1786,7 @@ $('#refLim').onclick = async () => {
   b.disabled = false; b.textContent = '↻';
   render(true);
 };
+$('#promoAdd').onclick = () => promoForm();
 let resizeT;
 window.addEventListener('resize', () => {
   if (!['overview', 'analysis'].includes(st.tab)) return;
